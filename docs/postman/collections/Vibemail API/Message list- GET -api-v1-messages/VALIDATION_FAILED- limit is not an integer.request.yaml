@@ -1,0 +1,20 @@
+$kind: http-request
+name: "VALIDATION_FAILED: limit is not an integer"
+url: "{{baseUrl}}/api/v1/messages?limit=abc"
+method: GET
+headers:
+  Authorization: Bearer {{jwt}}
+queryParams:
+  limit: abc
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error envelope has code VALIDATION_FAILED', () => {
+        const body = pm.response.json();
+        pm.expect(body).to.have.property("error");
+        pm.expect(body.error.code).to.eql("VALIDATION_FAILED");
+        pm.expect(body.error.message).to.be.a("string");
+      });
+    language: text/javascript
+order: 9000

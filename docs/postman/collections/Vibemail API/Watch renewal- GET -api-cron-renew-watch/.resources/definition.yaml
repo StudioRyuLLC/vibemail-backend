@@ -1,0 +1,4 @@
+$kind: collection
+name: "Watch renewal: GET /api/cron/renew-watch"
+description: "Called daily by the platform scheduler. Authenticated with Authorization: Bearer <CRON_SECRET>, not a user JWT. Returns { renewed, failed }."
+order: 7000

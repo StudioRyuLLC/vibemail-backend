@@ -1,0 +1,4 @@
+$kind: collection
+name: "Pub/Sub webhook: POST /webhook/gmail"
+description: Called by Google Cloud Pub/Sub, not the frontend. Outside /api/v1 and exempt from bearer auth; verified by the shared ?token= query value (GOOGLE_PUBSUB_VERIFICATION_TOKEN). Success is 204 with no body. Errors use the error envelope. The `data` field is base64url of {"emailAddress","historyId"}; the sample decodes to you@example.com, so set userEmail to a real user and the pre-request script rebuilds it.
+order: 6000

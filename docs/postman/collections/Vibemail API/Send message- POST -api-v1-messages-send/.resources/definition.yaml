@@ -1,0 +1,4 @@
+$kind: collection
+name: "Send message: POST /api/v1/messages/send"
+description: "Bearer JWT required. Sends through Gmail on the user's behalf, stores the sent message and returns it with 201. Body: to[] (at least 1), cc?, bcc?, subject, body (non-empty), bodyFormat? (\"text\" default or \"html\"), threadId?, inReplyTo?."
+order: 4000

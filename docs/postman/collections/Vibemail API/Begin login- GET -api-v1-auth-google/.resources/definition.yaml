@@ -1,0 +1,4 @@
+$kind: collection
+name: "Begin login: GET /api/v1/auth/google"
+description: Starts OAuth. Redirects (302) to Google with a state value, and sets the vm_oauth_state cookie. No contract section; included because the callback depends on it.
+order: 1000

@@ -1,0 +1,9 @@
+$kind: http-request
+name: "GMAIL_REAUTH_REQUIRED: Google access revoked (example)"
+description: This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape.
+url: "{{baseUrl}}/api/v1/messages/{{messageId}}/read"
+method: POST
+headers:
+  Authorization: Bearer {{jwt}}
+examples: ./.resources/GMAIL_REAUTH_REQUIRED- Google access revoked (example).resources/examples
+order: 7000

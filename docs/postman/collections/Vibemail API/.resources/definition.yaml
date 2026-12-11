@@ -1,0 +1,64 @@
+$kind: collection
+description: Requests for every endpoint in CONTRACT.md, with a happy path and one request per named error code. Set baseUrl to switch between local (http://localhost:3000) and production. Fill in jwt (from the OAuth callback redirect fragment), webhookToken, cronSecret and userEmail. Variables messageId, threadId, rfcMessageId and cursor are filled in by the message list test script.
+variables:
+  - key: baseUrl
+    value: http://localhost:3000
+    disabled: false
+    secret: false
+  - key: jwt
+    value: ""
+    disabled: false
+    secret: false
+  - key: webhookToken
+    value: ""
+    disabled: false
+    secret: false
+  - key: cronSecret
+    value: ""
+    disabled: false
+    secret: false
+  - key: userEmail
+    value: you@example.com
+    disabled: false
+    secret: false
+  - key: historyId
+    value: "12345"
+    disabled: false
+    secret: false
+  - key: authCode
+    value: ""
+    disabled: false
+    secret: false
+  - key: oauthState
+    value: ""
+    disabled: false
+    secret: false
+  - key: messageId
+    value: ""
+    disabled: false
+    secret: false
+  - key: threadId
+    value: ""
+    disabled: false
+    secret: false
+  - key: rfcMessageId
+    value: ""
+    disabled: false
+    secret: false
+  - key: cursor
+    value: ""
+    disabled: false
+    secret: false
+  - key: pushData
+    value: eyJlbWFpbEFkZHJlc3MiOiJ7e3VzZXJFbWFpbH19IiwiaGlzdG9yeUlkIjoiMTIzNDUifQ
+    disabled: false
+    secret: false
+  - key: bearer_token_18u4
+    secret: true
+    disabled: false
+  - key: bearer_token_13n5
+    secret: true
+    disabled: false
+  - key: basic_auth_02jx
+    secret: true
+    disabled: false

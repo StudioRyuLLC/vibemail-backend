@@ -1,0 +1,23 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/messages/{{messageId}}/read"
+  method: POST
+  headers:
+    Authorization: Bearer {{jwt}}
+response:
+  statusCode: 429
+  statusText: Too Many Requests
+  headers:
+    Content-Type: application/json; charset=utf-8
+    Retry-After: "60"
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "GMAIL_RATE_LIMITED",
+          "message": "Gmail rate limit reached. Try again later.",
+          "retryAfterSeconds": 60
+        }
+      }
+order: 1000

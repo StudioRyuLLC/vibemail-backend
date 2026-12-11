@@ -1,0 +1,16 @@
+$kind: http-request
+name: "invalid_state: state cookie missing"
+url: "{{baseUrl}}/api/v1/auth/google/callback?code=any-code&state=some-state"
+method: GET
+queryParams:
+  code: any-code
+  state: some-state
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 302", () => pm.response.to.have.status(302));
+      pm.test("Redirects to /login?error=invalid_state", () => pm.expect(pm.response.headers.get("Location")).to.include("/login?error=invalid_state"));
+    language: text/javascript
+settings:
+  followRedirects: false
+order: 4000

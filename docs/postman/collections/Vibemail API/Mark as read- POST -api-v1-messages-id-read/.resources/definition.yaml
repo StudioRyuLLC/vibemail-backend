@@ -1,0 +1,4 @@
+$kind: collection
+name: "Mark as read: POST /api/v1/messages/:id/read"
+description: "Bearer JWT required. No body. Removes the UNREAD label in Gmail, stores the refreshed message and returns it. Idempotent: marking a read message succeeds."
+order: 5000

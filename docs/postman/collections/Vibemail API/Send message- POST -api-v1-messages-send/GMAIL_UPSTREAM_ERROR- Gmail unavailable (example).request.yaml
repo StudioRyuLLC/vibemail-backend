@@ -1,0 +1,24 @@
+$kind: http-request
+name: "GMAIL_UPSTREAM_ERROR: Gmail unavailable (example)"
+description: This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape.
+url: "{{baseUrl}}/api/v1/messages/send"
+method: POST
+headers:
+  Authorization: Bearer {{jwt}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "to": [
+        "recipient@example.com"
+      ],
+      "cc": [
+        "copy@example.com"
+      ],
+      "subject": "Hello from Vibemail",
+      "body": "This is a test message sent through the Vibemail engine.",
+      "bodyFormat": "text"
+    }
+examples: ./.resources/GMAIL_UPSTREAM_ERROR- Gmail unavailable (example).resources/examples
+order: 16000

@@ -1,0 +1,18 @@
+$kind: http-request
+name: "METHOD_NOT_ALLOWED: POST on a GET endpoint"
+url: "{{baseUrl}}/api/v1/messages"
+method: POST
+headers:
+  Authorization: Bearer {{jwt}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 405', () => pm.response.to.have.status(405));
+      pm.test('Error envelope has code METHOD_NOT_ALLOWED', () => {
+        const body = pm.response.json();
+        pm.expect(body).to.have.property("error");
+        pm.expect(body.error.code).to.eql("METHOD_NOT_ALLOWED");
+        pm.expect(body.error.message).to.be.a("string");
+      });
+    language: text/javascript
+order: 12000

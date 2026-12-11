@@ -1,0 +1,24 @@
+$kind: http-request
+name: "GMAIL_REAUTH_REQUIRED: Google access revoked (example)"
+description: "To trigger it for real: revoke the app at myaccount.google.com/permissions (or wait for a Testing-mode token to expire after 7 days), then send. This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape."
+url: "{{baseUrl}}/api/v1/messages/send"
+method: POST
+headers:
+  Authorization: Bearer {{jwt}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "to": [
+        "recipient@example.com"
+      ],
+      "cc": [
+        "copy@example.com"
+      ],
+      "subject": "Hello from Vibemail",
+      "body": "This is a test message sent through the Vibemail engine.",
+      "bodyFormat": "text"
+    }
+examples: ./.resources/GMAIL_REAUTH_REQUIRED- Google access revoked (example).resources/examples
+order: 14000

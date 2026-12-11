@@ -1,0 +1,29 @@
+$kind: http-request
+name: "UNAUTHENTICATED: token missing"
+url: "{{baseUrl}}/webhook/gmail"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "message": {
+        "data": "eyJlbWFpbEFkZHJlc3MiOiJ5b3VAZXhhbXBsZS5jb20iLCJoaXN0b3J5SWQiOiIxMjM0NSJ9",
+        "messageId": "1234567890",
+        "publishTime": "2026-01-01T00:00:00.000Z"
+      },
+      "subscription": "projects/your-project-id/subscriptions/vibemail-gmail-push"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 401', () => pm.response.to.have.status(401));
+      pm.test('Error envelope has code UNAUTHENTICATED', () => {
+        const body = pm.response.json();
+        pm.expect(body).to.have.property("error");
+        pm.expect(body.error.code).to.eql("UNAUTHENTICATED");
+        pm.expect(body.error.message).to.be.a("string");
+      });
+    language: text/javascript
+order: 4000

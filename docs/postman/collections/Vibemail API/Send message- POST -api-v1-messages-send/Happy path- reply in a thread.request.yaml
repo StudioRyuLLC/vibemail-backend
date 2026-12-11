@@ -1,0 +1,25 @@
+$kind: http-request
+name: "Happy path: reply in a thread"
+description: Run the message list happy path first so threadId and rfcMessageId are filled in. The subject must match the thread subject for Gmail to thread the reply.
+url: "{{baseUrl}}/api/v1/messages/send"
+method: POST
+headers:
+  Authorization: Bearer {{jwt}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "to": [
+        "recipient@example.com"
+      ],
+      "subject": "Re: Hello from Vibemail",
+      "body": "Replying in the same conversation.",
+      "threadId": "{{threadId}}",
+      "inReplyTo": "{{rfcMessageId}}"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test("Status is 201", () => pm.response.to.have.status(201));
+    language: text/javascript
+order: 3000

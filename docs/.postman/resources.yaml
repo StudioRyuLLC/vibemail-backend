@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: 668a4a38-3726-4da2-838a-37c48331587a
+
+cloudResources:
+  collections:
+    ../postman/collections/Vibemail API: ad78dbf7-dbc0-443f-90f1-e0fdbdf43456
+
+# All resources in the `postman/` folder are automatically registered in Local View.
+# Point to additional files outside the `postman/` folder to register them individually. Example:
+#localResources:
+#  collections:
+#    - ../tests/E2E Test Collection/

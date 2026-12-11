@@ -1,0 +1,14 @@
+$kind: http-request
+name: "Happy path: another label (SENT)"
+url: "{{baseUrl}}/api/v1/messages?label=SENT&limit=10"
+method: GET
+headers:
+  Authorization: Bearer {{jwt}}
+queryParams:
+  label: SENT
+  limit: "10"
+scripts:
+  - type: afterResponse
+    code: pm.test("Status is 200", () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 3000

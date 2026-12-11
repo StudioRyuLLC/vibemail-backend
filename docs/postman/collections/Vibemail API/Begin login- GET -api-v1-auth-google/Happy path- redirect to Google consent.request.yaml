@@ -1,0 +1,15 @@
+$kind: http-request
+name: "Happy path: redirect to Google consent"
+url: "{{baseUrl}}/api/v1/auth/google"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 302", () => pm.response.to.have.status(302));
+      pm.test("Redirects to Google", () => pm.expect(pm.response.headers.get("Location")).to.include("accounts.google.com"));
+      pm.test("Requests offline access", () => pm.expect(pm.response.headers.get("Location")).to.include("access_type=offline"));
+      pm.test("Sets the state cookie", () => pm.expect(pm.response.headers.get("Set-Cookie")).to.include("vm_oauth_state="));
+    language: text/javascript
+settings:
+  followRedirects: false
+order: 1000

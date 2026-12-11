@@ -1,0 +1,19 @@
+$kind: http-request
+name: "MESSAGE_NOT_FOUND: Gmail has no such message"
+description: A well-formed id that does not exist in the mailbox.
+url: "{{baseUrl}}/api/v1/messages/ffffffffffffffff/read"
+method: POST
+headers:
+  Authorization: Bearer {{jwt}}
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 404', () => pm.response.to.have.status(404));
+      pm.test('Error envelope has code MESSAGE_NOT_FOUND', () => {
+        const body = pm.response.json();
+        pm.expect(body).to.have.property("error");
+        pm.expect(body.error.code).to.eql("MESSAGE_NOT_FOUND");
+        pm.expect(body.error.message).to.be.a("string");
+      });
+    language: text/javascript
+order: 5000

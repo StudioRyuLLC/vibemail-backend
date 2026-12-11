@@ -1,0 +1,4 @@
+$kind: collection
+name: "OAuth callback: GET /api/v1/auth/google/callback"
+description: "No bearer token. Browser navigation, so every result is a 302 redirect to FRONTEND_URL and never JSON. Success: /inbox#token=<jwt>. Failure: /login?error=<code>. The happy path needs a real authorization code from Google, so run begin login in a browser first and copy `code` and `state` from the redirect."
+order: 2000
