@@ -21,13 +21,15 @@ The frontend calls the engine. The engine talks to Gmail and keeps its own copy 
 | Frontend auth | JWT bearer token, issued by the OAuth callback |
 | Webhook auth | Shared verification token (section 4.5) |
 
-Out of scope: attachments, drafts, scheduled send, mark as unread, search, production deployment (local preview is the bar), and renewing the Gmail watch after it expires (see CLAUDE.md, open decisions). A "begin login" route (`GET /api/v1/auth/google`) exists in the build but has no contract here.
+Out of scope: attachments, drafts, scheduled send, mark as unread, search, and production deployment (local preview is the bar). Renewing the Gmail watch is in scope (section 4.6), because Gmail stops push notifications if `users.watch` is not called at least every 7 days and the engine never polls. A "begin login" route (`GET /api/v1/auth/google`) exists in the build but has no contract here.
 
 ## 2. Conventions
 
 - **Base path:** all four core endpoints live under `/api/v1`. The local OAuth redirect URI is `http://localhost:3000/api/v1/auth/google/callback`, and it must be registered exactly so in the Google OAuth client. The Pub/Sub webhook (4.5) is `/webhook/gmail`, outside the base path.
 - **Authentication:** every endpoint except the OAuth callback and the Pub/Sub webhook requires `Authorization: Bearer <jwt>`. The JWT is signed with `JWT_SECRET` (HS256), carries the user id as `sub` and an `exp` claim, and is issued by the OAuth callback. The token lifetime is 24 hours with no refresh endpoint; an expired token returns `UNAUTHENTICATED` and the frontend sends the user back through OAuth. Google tokens never reach the browser. The Google refresh token is stored server-side, encrypted at rest, and persisted whenever Google issues a new one.
-- **Gmail calls:** every Gmail API call goes through the `googleapis` OAuth 2 client, which refreshes access tokens automatically. A token persistence listener saves refreshed tokens.
+- **Gmail calls:** every Gmail API call goes through the `googleapis` OAuth 2 client, which refreshes access tokens automatically from the stored refresh token (`setCredentials({ refresh_token })`). A token persistence listener on the client's `tokens` event saves any `refresh_token` it carries. Google issues a refresh token only on first consent, so later events usually carry just an access token, which is not persisted. If a login returns no refresh token, the callback keeps the stored one.
+- **OAuth consent request:** the begin-login route builds the authorization URL with `access_type: "offline"` and `prompt: "consent"` (so a refresh token is issued) and a `state` value. Scopes: `gmail.modify` (read, label changes and send) plus `openid` and `email` to identify the user. Confirm the scope set against the Gmail REST scope reference before unit 2.
+- **Dead refresh tokens:** an `invalid_grant` response from Google is mapped to `GMAIL_REAUTH_REQUIRED`. Causes include revoked access, six months unused, a password change, too many live tokens, and a Google project in "Testing" status with an external consent screen, where refresh tokens expire after 7 days. Use "In production" status or a test account re-consented weekly for the manual end-to-end check.
 - **Credentials:** no credential is hardcoded. Secrets come from the environment (`.env.example` lists them).
 - **Format:** all JSON endpoints use `application/json`. Field names in JSON are camelCase. Database columns are snake_case (section 8).
 - **Error envelope** (JSON endpoints):
@@ -75,7 +77,7 @@ type Message = {
 
 ## 4. Endpoint contracts
 
-The four core endpoints are 4.1 to 4.4. Each is a Vercel API function entry point (build unit 6). Section 4.5 is the webhook receiver, which is not one of the four and has its own entry point.
+The four core endpoints are 4.1 to 4.4. Each is a Vercel API function entry point (build unit 6). Section 4.5 is the webhook receiver and 4.6 the watch renewal job; neither is one of the four, and each has its own entry point.
 
 ### 4.1 OAuth callback: `GET /api/v1/auth/google/callback`
 
@@ -83,7 +85,7 @@ Exempt from bearer authentication. Browser navigation, not a fetch call, so resu
 
 **Request (query):** `code: string`, `state: string` (required). Google sends `error=access_denied` instead when the user declines.
 
-**Behaviour:** verify `state` against the value stored when login began, exchange `code` for tokens, upsert the user, store the encrypted refresh token, issue the JWT (section 2), register the Gmail watch, and run the initial sync (section 5).
+**Behaviour:** verify `state` against the value stored when login began, exchange `code` for tokens, upsert the user, store the encrypted refresh token, issue the JWT (section 2), register the Gmail watch (`users.watch` on `GOOGLE_PUBSUB_TOPIC` with `labelIds: ["INBOX"]`, storing the returned `expiration`), and run the initial sync (section 5).
 
 **Success:** `302` to `{FRONTEND_URL}/inbox#token=<jwt>`, with `Cache-Control: no-store`. The token travels in the URL fragment so it is never sent to a server or written to a server log. The frontend reads and stores it.
 
@@ -136,7 +138,7 @@ Reads from Postgres only. It makes no Gmail call.
 }
 ```
 
-**Behaviour:** build an RFC 2822 message (with `In-Reply-To` and `References` when `inReplyTo` is given), base64url-encode it, and call `users.messages.send` with `raw` and `threadId`. Fetch the sent message with `users.messages.get` (`format=full`), upsert it, and return it. This is the result of the user's own action, not a poll.
+**Behaviour:** build an RFC 2822 message (with `In-Reply-To` and `References` when `inReplyTo` is given), base64url-encode it, and call `users.messages.send` with `raw` and `threadId`. Gmail threads a reply only if the `Subject` matches the original thread and the `References` and `In-Reply-To` headers follow RFC 2822, so when `threadId` is given the caller's `subject` must match the thread's subject (typically `Re: ` plus the original). Fetch the sent message with `users.messages.get` (`format=full`), upsert it, and return it. This is the result of the user's own action, not a poll.
 
 **Response `201`:** `Message` (the stored message).
 
@@ -165,11 +167,21 @@ Called by Google Cloud Pub/Sub, not by the frontend. It uses no bearer token and
 
 **Verification:** the Pub/Sub push subscription's endpoint URL carries a shared secret, `/webhook/gmail?token=<secret>`. The engine compares `token` to `GOOGLE_PUBSUB_VERIFICATION_TOKEN` in constant time. The token is never logged; request logs redact the query string.
 
-**Request body (Pub/Sub push):** `{ message: { data: string, messageId: string }, subscription: string }`. `data` is base64 of `{ "emailAddress": string, "historyId": string }`.
+**Request body (Pub/Sub push):** `{ message: { data: string, messageId: string, publishTime: string }, subscription: string }`. `data` is base64url of `{ "emailAddress": string, "historyId": string }`. The `historyId` in the notification is the new ID to store after the delta is applied.
 
 **Behaviour:** find the user by `emailAddress`. Call `users.history.list` with `startHistoryId` set to the user's stored `gmail_history_id`. For each history record, fetch and upsert added messages, apply label changes (so read state stays correct), and delete rows for removed messages. Then store the new `historyId`. Recovery: if Gmail reports the start history ID as too old (404), or the user has no stored `gmail_history_id` (the initial sync failed), re-run the initial sync.
 
 **Response:** `204` once the delta is applied, including when the user is unknown or the delta is empty, so Pub/Sub does not retry. `401` if `token` is missing or wrong. `500` on a processing failure, so Pub/Sub retries.
+
+### 4.6 Watch renewal job: `GET /api/cron/renew-watch`
+
+Called by the platform scheduler (Vercel cron or Schedules), not by the frontend, and outside `/api/v1`. Entry point in `api/cron`, logic in `src/cron`.
+
+**Verification:** `Authorization: Bearer <CRON_SECRET>`, compared in constant time. `401` otherwise. `CRON_SECRET` is added to `.env.example`.
+
+**Behaviour:** runs once a day (Google recommends daily; the hard limit is 7 days). For every user, call `users.watch` with `GOOGLE_PUBSUB_TOPIC` and `labelIds: ["INBOX"]` and store the returned `expiration`. A user whose refresh token is dead (`invalid_grant`) is skipped and marked as needing re-login; one user's failure never stops the rest. The job does not change `gmail_history_id`.
+
+**Response:** `200` with `{ renewed: number, failed: number }`.
 
 ## 5. Sync model
 
@@ -197,6 +209,7 @@ The project is complete when all of these are true:
 10. No Google token appears in any response, log line or JWT payload. The refresh token is encrypted at rest. No credential is hardcoded, and the webhook token never appears in a log.
 11. The engine starts from a documented `.env.example` and a README run section.
 12. No code path polls Gmail for new messages.
+13. The renewal job (4.6) calls `users.watch` for every user, stores the new `expiration`, returns `401` without the correct `CRON_SECRET`, and skips a user with a dead refresh token without failing the others.
 
 ## 7. Error reference
 
@@ -212,6 +225,7 @@ The project is complete when all of these are true:
 | `INTERNAL_ERROR` | 500 | list, send, mark read |
 | `access_denied`, `invalid_state`, `token_exchange_failed` | redirect query | OAuth callback |
 | plain `204`, `401`, `500` statuses | status only | Pub/Sub webhook |
+| plain `200`, `401` statuses | status only | Watch renewal job |
 
 ## 8. Data model: stored message
 
@@ -239,7 +253,7 @@ Table `messages`, primary key `(user_id, id)`. Gmail source refers to the `users
 | `size_estimate` | integer | `sizeEstimate` | `sizeEstimate` |
 | `synced_at` | timestamptz | engine (time of last upsert) | `syncedAt` |
 
-**User-level fields** (table `users`, outside the message object): `gmail_history_id` (text, the latest history ID applied, set from `users.getProfile` during the initial sync and then from each Pub/Sub notification) and the encrypted refresh token. Both come from the engine and Google's token response, not from a message.
+**User-level fields** (table `users`, outside the message object): `gmail_history_id` (text, the latest history ID applied, set from `users.getProfile` during the initial sync and then from each Pub/Sub notification) the encrypted refresh token, `gmail_watch_expiration` (timestamptz, from the `users.watch` response, set at login and by each renewal) and `needs_reauth` (boolean, set when the refresh token is dead, cleared at login). All come from the engine and Google's responses, not from a message.
 
 ## 9. Sequencing rule: 2-session build
 
@@ -255,7 +269,7 @@ The build units are in [build_sequence.md](build_sequence.md): provider interfac
 - Build the units in order. Data access goes through a repository interface.
 - Row types are hand-written in `src/types` from the data model in section 8, so `main` compiles in strict mode before any generated types exist. The generated Supabase types belong to the schema session.
 - Units 2, 3 and 7 need a live database, so the draft migration from the `schema` branch is applied to a development Supabase instance. It stays an unmerged draft: not reviewed and not merged.
-- Done when the server logic is merged ("ships") and the full suite passes against that live instance with no skipped tests (criteria 1 to 3, 5 to 7 and 9 to 12).
+- Done when the server logic is merged ("ships") and the full suite passes against that live instance with no skipped tests (criteria 1 to 3, 5 to 7 and 9 to 13).
 
 **Session 2: schema, on `schema`.**
 - Starts only after Session 1 is done.
@@ -280,6 +294,8 @@ Correct any of these before the build starts:
 - **Redirect destinations:** `{FRONTEND_URL}/inbox#token=<jwt>` and `{FRONTEND_URL}/login?error=<code>`.
 - **Validation:** `limit` range 1 to 100 and `bodyFormat` default `"text"` were confirmed. The `body` non-empty rule and email-address format checks were my additions.
 - **`GMAIL_RATE_LIMITED`** carries `retryAfterSeconds`.
+- **Watch renewal (new, from the docs check):** moved into scope as section 4.6, daily, with `CRON_SECRET` auth, `GOOGLE_PUBSUB_TOPIC` reused, and the watch limited to the `INBOX` label. The scheduler choice (Vercel cron or Schedules) is the builder's call.
+- **OAuth consent:** `access_type: "offline"`, `prompt: "consent"`, and the `gmail.modify` scope are my defaults, to be confirmed against the REST scope reference in unit 2.
 - **Libraries:** `googleapis`, Zod, and Jest with ts-jest and Supertest (already installed).
 - **Vercel entry points** wrap the shared Express handlers, one per core endpoint plus one for the webhook, and "Vercel local preview" means `vercel dev`.
 - **Tests:** the in-memory fake repository was dropped, so Session 1 tests run against a development Supabase instance with the draft migration applied. The Gmail client stays mocked; real Gmail is exercised only in the manual end-to-end check.

@@ -70,7 +70,7 @@ A Node/TypeScript/Express engine between a frontend and Gmail, with a Postgres c
 
 ## Open decisions
 
-- **Watch renewal:** a Gmail watch expires after about a week, and with no polling, push notifications then stop. The scaffold has `src/cron` and `api/cron`, but the contract keeps renewal out of scope.
+- **Watch renewal scheduler:** renewal is now in scope (CONTRACT.md 4.6, daily, `GET /api/cron/renew-watch`, authenticated with `CRON_SECRET`, built in `src/cron` and `api/cron` in unit 4). Which scheduler triggers it (Vercel cron or Schedules) is still open, and `CRON_SECRET` still needs adding to `.env.example`.
 - **Non-Gmail providers:** the scaffold has `src/providers/imap`, but the contract covers Gmail only.
 - **Local webhook testing:** Pub/Sub cannot reach `localhost`, so unit 4 needs a tunnel or a simulated push.
 - **Zod** (validation) is named in the contract but not yet installed.
