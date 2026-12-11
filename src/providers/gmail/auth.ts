@@ -186,23 +186,32 @@ export class GmailAuth implements Pick<MailProvider, 'getAuthUrl' | 'exchangeCod
    * the new values are encrypted and written to the users table immediately.
    * A refresh token is written only when Google actually sends one.
    */
-  attachTokenListener(client: OAuth2Client, userId: string): TokenListenerHandle {
-    const pending = new Set<Promise<void>>();
-    client.on('tokens', (tokens) => {
-      const write = this.users
-        .updateUserTokens(userId, this.encryptFields(tokens))
-        .catch((err: unknown) => {
-          this.onPersistError(err instanceof Error ? err : new Error('token persist failed'));
-        })
-        .finally(() => pending.delete(write));
-      pending.add(write);
-    });
-    return {
-      async flush() {
-        await Promise.all([...pending]);
-      },
-    };
-  }
+attachTokenListener(
+  client: OAuth2Client,
+  userId: string
+): TokenListenerHandle {
+  let pending: Promise<void> = Promise.resolve();
+
+  client.on('tokens', (tokens) => {
+    const fields = this.encryptFields(tokens);
+
+    pending = pending
+      .then(() => this.users.updateUserTokens(userId, fields))
+      .catch((err: unknown) => {
+        this.onPersistError(
+          err instanceof Error
+            ? err
+            : new Error('token persist failed')
+        );
+      });
+  });
+
+  return {
+    async flush() {
+      await pending;
+    },
+  };
+}
 
   /** users.watch on the Pub/Sub topic; stores the expiry (and, at login, the history ID). */
   async registerWatch(

@@ -34,8 +34,16 @@ const push = (emailAddress: string, historyId = '999') => ({
   subscription: 'projects/p/subscriptions/s',
 });
 
-const post = async (body: unknown, token: string | undefined = TOKEN) =>
-  (await agent()).post(`/webhook/gmail${token === undefined ? '' : `?token=${token}`}`).send(body as object);
+const post = async (
+  body: unknown,
+  ...tokens: [token?: string]
+) => {
+  const token = tokens.length === 0 ? TOKEN : tokens[0];
+
+  return (await agent())
+    .post(`/webhook/gmail${token === undefined ? '' : `?token=${token}`}`)
+    .send(body as object);
+};
 
 let live: Live;
 beforeAll(async () => {

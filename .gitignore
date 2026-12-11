@@ -1,5 +1,20 @@
+
+# Environment variables and secrets
 .env
-node_modules
+.env.*
+!.env.example
+
+# Node.js dependencies
+node_modules/
+
+# Build output
 dist/
-.vercel
-EOF
+
+# Vercel local configuration
+.vercel/
+
+# Supabase local CLI metadata
+supabase/.temp/
+
+# Test coverage
+coverage/
