@@ -16,7 +16,7 @@ Planning-stage. The only substantive files are [CONTRACT.md](CONTRACT.md) (sourc
 
 ## Commands
 
-Scripts in `package.json`: `dev`, `build`, `test` (`jest --runInBand`), `db:push` and `db:types`. There is no jest config yet, so `npm test` cannot run TypeScript tests until a ts-jest config is added, and `src/index.ts` (the `dev` entry) does not exist yet. Installed tooling: `typescript` 5.9 (strict, `rootDir: src`, includes `src` and `api`), `jest` with `ts-jest` and `supertest`, `vercel`, `supabase-js`, `googleapis`.
+Scripts in `package.json`: `dev`, `build`, `test` (`jest --runInBand`), `db:push` and `db:types`. `jest.config.js` runs ts-jest over `tests/`. `src/index.ts` (the `dev` entry) does not exist yet. Installed tooling: `typescript` 5.9 (strict, `rootDir: .` so `api/` can import from `src/`, includes `src` and `api`, so `npm run build` writes to `dist/src` and `dist/api`), `jest` with `ts-jest` and `supertest`, `vercel`, `supabase-js`, `googleapis`.
 
 ```powershell
 npm test                                  # full suite; must exit 0 before the schema merges

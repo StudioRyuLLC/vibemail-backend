@@ -27,7 +27,7 @@ Out of scope: attachments, drafts, scheduled send, mark as unread, search, and p
 
 - **Base path:** all four core endpoints live under `/api/v1`. The local OAuth redirect URI is `http://localhost:3000/api/v1/auth/google/callback`, and it must be registered exactly so in the Google OAuth client. The Pub/Sub webhook (4.5) is `/webhook/gmail`, outside the base path.
 - **Authentication:** every endpoint except the OAuth callback and the Pub/Sub webhook requires `Authorization: Bearer <jwt>`. The JWT is signed with `JWT_SECRET` (HS256), carries the user id as `sub` and an `exp` claim, and is issued by the OAuth callback. The token lifetime is 24 hours with no refresh endpoint; an expired token returns `UNAUTHENTICATED` and the frontend sends the user back through OAuth. Google tokens never reach the browser. The Google refresh token is stored server-side, encrypted at rest, and persisted whenever Google issues a new one.
-- **Gmail calls:** every Gmail API call goes through the `googleapis` OAuth 2 client, which refreshes access tokens automatically from the stored refresh token (`setCredentials({ refresh_token })`). A token persistence listener on the client's `tokens` event saves any `refresh_token` it carries. Google issues a refresh token only on first consent, so later events usually carry just an access token, which is not persisted. If a login returns no refresh token, the callback keeps the stored one.
+- **Gmail calls:** every Gmail API call goes through the `googleapis` OAuth 2 client, which refreshes access tokens automatically from the stored refresh token (`setCredentials({ refresh_token })`). A token persistence listener on the client's `tokens` event encrypts (AES-256-GCM, key from `ENCRYPTION_KEY`, 32 random bytes base64) and writes the access token, its expiry and any `refresh_token` it carries to the `users` row immediately. Google issues a refresh token only on first consent, so later events usually carry just an access token. If a login returns no refresh token, the callback keeps the stored one. The callback upserts the user on conflict `google_id`.
 - **OAuth consent request:** the begin-login route builds the authorization URL with `access_type: "offline"` and `prompt: "consent"` (so a refresh token is issued) and a `state` value. Scopes: `gmail.modify` (read, label changes and send) plus `openid` and `email` to identify the user. Confirm the scope set against the Gmail REST scope reference before unit 2.
 - **Dead refresh tokens:** an `invalid_grant` response from Google is mapped to `GMAIL_REAUTH_REQUIRED`. Causes include revoked access, six months unused, a password change, too many live tokens, and a Google project in "Testing" status with an external consent screen, where refresh tokens expire after 7 days. Use "In production" status or a test account re-consented weekly for the manual end-to-end check.
 - **Credentials:** no credential is hardcoded. Secrets come from the environment (`.env.example` lists them).
@@ -85,7 +85,7 @@ Exempt from bearer authentication. Browser navigation, not a fetch call, so resu
 
 **Request (query):** `code: string`, `state: string` (required). Google sends `error=access_denied` instead when the user declines.
 
-**Behaviour:** verify `state` against the value stored when login began, exchange `code` for tokens, upsert the user, store the encrypted refresh token, issue the JWT (section 2), register the Gmail watch (`users.watch` on `GOOGLE_PUBSUB_TOPIC` with `labelIds: ["INBOX"]`, storing the returned `expiration`), and run the initial sync (section 5).
+**Behaviour:** verify `state` against the value stored when login began (the begin-login route sets it in a short-lived `HttpOnly`, `SameSite=Lax` cookie, 10 minutes, scoped to `/api/v1/auth/google`, because serverless functions have no shared memory; the callback compares in constant time and clears it), exchange `code` for tokens, upsert the user, store the encrypted refresh token, issue the JWT (section 2), register the Gmail watch (`users.watch` on `GOOGLE_PUBSUB_TOPIC` with `labelIds: ["INBOX"]`, storing the returned `expiration`), and run the initial sync (section 5).
 
 **Success:** `302` to `{FRONTEND_URL}/inbox#token=<jwt>`, with `Cache-Control: no-store`. The token travels in the URL fragment so it is never sent to a server or written to a server log. The frontend reads and stores it.
 
@@ -253,7 +253,7 @@ Table `messages`, primary key `(user_id, id)`. Gmail source refers to the `users
 | `size_estimate` | integer | `sizeEstimate` | `sizeEstimate` |
 | `synced_at` | timestamptz | engine (time of last upsert) | `syncedAt` |
 
-**User-level fields** (table `users`, outside the message object): `gmail_history_id` (text, the latest history ID applied, set from `users.getProfile` during the initial sync and then from each Pub/Sub notification) the encrypted refresh token, `gmail_watch_expiration` (timestamptz, from the `users.watch` response, set at login and by each renewal) and `needs_reauth` (boolean, set when the refresh token is dead, cleared at login). All come from the engine and Google's responses, not from a message.
+**User-level fields** (table `users`, outside the message object): `gmail_history_id` (text, the latest history ID applied, set from `users.getProfile` during the initial sync and then from each Pub/Sub notification) `google_id` (text, unique, the Google `sub`), `email`, the encrypted access token, its expiry (`token_expires_at`) and the encrypted refresh token (`access_token_encrypted`, `refresh_token_encrypted`), `gmail_watch_expiration` (timestamptz, from the `users.watch` response, set at login and by each renewal) and `needs_reauth` (boolean, set when the refresh token is dead, cleared at login). All come from the engine and Google's responses, not from a message.
 
 ## 9. Sequencing rule: 2-session build
 
@@ -290,6 +290,7 @@ Correct any of these before the build starts:
 - **Recovery for a failed initial sync:** the next webhook for a user with no stored `gmail_history_id` re-runs the initial sync.
 - **Initial sync order:** the history ID is recorded before the 50 messages are fetched, so no change between the two is missed.
 - **Row types:** hand-written in `src/types` during Session 1 (confirmed), then checked against the generated types in Session 2.
+- **Callback failures beyond the three codes:** an unexpected failure (for example a database error) redirects with `token_exchange_failed`, since the callback never returns JSON. A failed watch registration does not block login; the renewal job retries it.
 - **Begin-login route:** `/api/v1/auth/google`, beside the callback.
 - **Redirect destinations:** `{FRONTEND_URL}/inbox#token=<jwt>` and `{FRONTEND_URL}/login?error=<code>`.
 - **Validation:** `limit` range 1 to 100 and `bodyFormat` default `"text"` were confirmed. The `body` non-empty rule and email-address format checks were my additions.
