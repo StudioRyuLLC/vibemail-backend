@@ -18,6 +18,8 @@ export type OAuthHandlerDeps = {
   /** Add the Secure cookie flag (true whenever the redirect URI is https). */
   secureCookie: boolean;
   jwtSecret?: string;
+  /** One-time initial sync at the end of the callback. A failure never blocks login. */
+  initialSync?: (userId: string) => Promise<unknown>;
   generateState?: () => string;
   /** Called with a short reason for unexpected failures. Never receives tokens. */
   onError?: (err: Error) => void;
@@ -65,6 +67,12 @@ export function createOAuthHandlers(deps: OAuthHandlerDeps) {
 
       try {
         const user = await deps.auth.handleCallback(code);
+        try {
+          await deps.initialSync?.(user.id);
+        } catch (err) {
+          // The webhook recovery rule retries a missing sync (CONTRACT.md 4.5).
+          onError(err instanceof Error ? err : new Error('initial sync failed'));
+        }
         const token = issueJwt(user.id, deps.jwtSecret);
         return {
           status: 302,

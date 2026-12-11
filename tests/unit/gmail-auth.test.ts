@@ -62,6 +62,13 @@ function makeRepo(stored: UserRow | null = null): FakeRepo {
     async getById() {
       return repo.stored;
     },
+    async getByEmail() {
+      return repo.stored;
+    },
+    async listActiveUserIds() {
+      return [];
+    },
+    async setHistoryId() {},
     async setWatch(_id, watch) {
       repo.watches.push(watch);
     },

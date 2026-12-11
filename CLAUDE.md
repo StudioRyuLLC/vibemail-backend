@@ -12,7 +12,7 @@ Node 24, TypeScript in strict mode, Google APIs (`googleapis`), the Supabase JS 
 
 ## State of the repo
 
-Planning-stage. The only substantive files are [CONTRACT.md](CONTRACT.md) (source of truth for endpoints, errors, data model, acceptance criteria and the 2-session sequencing rule) and [build_sequence.md](build_sequence.md) (the 7 atomic build units, each with its verification). The `src/`, `api/` and `tests/` directories are empty scaffolding. Read both documents before writing code, and update them in the same change if an implementation decision departs from them.
+Units 1 to 6 are built and unit-tested with mocked Gmail and mocked Supabase; unit 7 (live-Supabase integration) and the manual end-to-end check are not done, and no `users` or `messages` migration exists yet (the schema session owns it). [CONTRACT.md](CONTRACT.md) is the source of truth for endpoints, errors, data model, acceptance criteria and the 2-session sequencing rule, and [build_sequence.md](build_sequence.md) lists the 7 atomic build units with their verification. Read both before writing code, and update them in the same change if an implementation decision departs from them.
 
 ## Commands
 
@@ -73,7 +73,7 @@ A Node/TypeScript/Express engine between a frontend and Gmail, with a Postgres c
 - **Watch renewal scheduler:** renewal is now in scope (CONTRACT.md 4.6, daily, `GET /api/cron/renew-watch`, authenticated with `CRON_SECRET`, built in `src/cron` and `api/cron` in unit 4). Which scheduler triggers it (Vercel cron or Schedules) is still open, and `CRON_SECRET` still needs adding to `.env.example`.
 - **Non-Gmail providers:** the scaffold has `src/providers/imap`, but the contract covers Gmail only.
 - **Local webhook testing:** Pub/Sub cannot reach `localhost`, so unit 4 needs a tunnel or a simulated push.
-- **Zod** (validation) is named in the contract but not yet installed.
+- **Public webhook path:** the function lives at `api/webhook/gmail.ts` and `vercel.json` rewrites `/webhook/gmail` to it.
 
 ## Row types and generated types
 

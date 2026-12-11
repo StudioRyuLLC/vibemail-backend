@@ -19,6 +19,10 @@ export interface UserRepository {
   upsertByGoogleId(input: UpsertUserInput): Promise<UserRow>;
   updateUserTokens(userId: string, tokens: EncryptedTokenFields): Promise<void>;
   getById(userId: string): Promise<UserRow | null>;
+  getByEmail(email: string): Promise<UserRow | null>;
+  /** Ids of users who can still be synced (refresh token not flagged dead). */
+  listActiveUserIds(): Promise<string[]>;
+  setHistoryId(userId: string, historyId: string): Promise<void>;
   setWatch(userId: string, watch: WatchFields): Promise<void>;
   setNeedsReauth(userId: string, needsReauth: boolean): Promise<void>;
 }
@@ -53,6 +57,25 @@ export function createSupabaseUserRepository(client: SupabaseClient): UserReposi
       const { data, error } = await table().select().eq('id', userId).maybeSingle<UserRow>();
       if (error) throw new Error(`users read failed: ${error.message}`);
       return data;
+    },
+
+    async getByEmail(email) {
+      const { data, error } = await table().select().eq('email', email).maybeSingle<UserRow>();
+      if (error) throw new Error(`users read failed: ${error.message}`);
+      return data;
+    },
+
+    async listActiveUserIds() {
+      const { data, error } = await table().select('id').eq('needs_reauth', false).returns<{ id: string }[]>();
+      if (error) throw new Error(`users list failed: ${error.message}`);
+      return (data ?? []).map((row) => row.id);
+    },
+
+    async setHistoryId(userId, historyId) {
+      const { error } = await table()
+        .update({ gmail_history_id: historyId, updated_at: new Date().toISOString() })
+        .eq('id', userId);
+      if (error) throw new Error(`users history update failed: ${error.message}`);
     },
 
     async setWatch(userId, { expiration, historyId }) {

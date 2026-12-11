@@ -7,7 +7,10 @@ import type { UserRow } from '../../src/types/user';
 const secret = 'test-secret-that-is-at-least-32-characters-long';
 const frontendUrl = 'http://localhost:3001';
 
-function setup(handleCallback: (code: string) => Promise<UserRow> = async () => ({ id: 'user-1' } as UserRow)) {
+function setup(
+  handleCallback: (code: string) => Promise<UserRow> = async () => ({ id: 'user-1' } as UserRow),
+  initialSync?: (userId: string) => Promise<unknown>,
+) {
   const calls: string[] = [];
   const errors: Error[] = [];
   const handlers = createOAuthHandlers({
@@ -21,6 +24,7 @@ function setup(handleCallback: (code: string) => Promise<UserRow> = async () => 
     frontendUrl,
     secureCookie: false,
     jwtSecret: secret,
+    initialSync,
     generateState: () => 'state-abc',
     onError: (e) => errors.push(e),
   });
@@ -93,5 +97,17 @@ describe('OAuth callback', () => {
     expect(result.status).toBe(302);
     expect(result.headers.Location).toBe(`${frontendUrl}/login?error=token_exchange_failed`);
     expect(errors.map((e) => e.message)).toEqual(['db down']);
+  });
+
+  it('runs the initial sync for the user, and a sync failure does not block login', async () => {
+    const synced: string[] = [];
+    const ok = setup(undefined, async (id) => { synced.push(id); });
+    await ok.handlers.callback({ query: { code: 'c', state: 'state-abc' }, cookies: cookieWith('state-abc') });
+    expect(synced).toEqual(['user-1']);
+
+    const failing = setup(undefined, async () => { throw new Error('gmail down'); });
+    const result = await failing.handlers.callback({ query: { code: 'c', state: 'state-abc' }, cookies: cookieWith('state-abc') });
+    expect(String(result.headers.Location).startsWith(`${frontendUrl}/inbox#token=`)).toBe(true);
+    expect(failing.errors.map((e) => e.message)).toEqual(['gmail down']);
   });
 });

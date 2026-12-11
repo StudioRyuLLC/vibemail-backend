@@ -34,10 +34,10 @@ Compare every file to the expected scope for unit $ARGUMENTS:
 |---|---|
 | 1. Provider abstraction interface | `src/providers/`, `src/types/`, `tests/unit/` |
 | 2. Gmail OAuth layer, token persistence, JWT issuance | `src/providers/gmail/`, `src/db/`, `src/middleware/`, `src/types/`, `api/v1/auth/`, `tests/` |
-| 3. Sync and read layer | `src/sync/`, `src/db/`, `src/types/`, `tests/` |
-| 4. Pub/Sub webhook receiver | `src/webhook/`, `src/sync/`, `src/db/`, `src/types/`, `tests/` |
-| 5. Send layer | `src/send/`, `src/db/`, `src/types/`, `tests/` |
-| 6. Vercel API function entry points | `api/`, `src/index.ts`, `src/middleware/`, `tests/` |
+| 3. Sync and read layer | `src/sync/`, `src/db/`, `src/providers/gmail/`, `src/types/`, `tests/` |
+| 4. Pub/Sub webhook receiver and watch renewal job | `src/webhook/`, `src/cron/`, `src/sync/`, `src/db/`, `src/providers/gmail/`, `src/middleware/`, `src/types/`, `tests/` |
+| 5. Send layer | `src/send/`, `src/db/`, `src/providers/gmail/`, `src/types/`, `tests/` |
+| 6. Vercel API function entry points | `api/`, `vercel.json`, `.env.example`, `src/index.ts`, `src/middleware/`, `src/providers/gmail/wire.ts`, `tests/` |
 | 7. Integration tests | `tests/`, the Jest config file, `package.json` |
 
 Always allowed: `CONTRACT.md`, `CLAUDE.md` and `build_sequence.md` (note them as documentation changes), and `package.json` or `package-lock.json` when a unit adds a dependency it needs.

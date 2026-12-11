@@ -159,6 +159,29 @@ export class GmailAuth implements Pick<MailProvider, 'getAuthUrl' | 'exchangeCod
   }
 
   /**
+   * An OAuth 2 client for a stored user: decrypts their tokens, sets them as
+   * credentials (the library refreshes the access token when it expires) and
+   * attaches the persistence listener. Throws reauth_required if no refresh token.
+   */
+  async clientForUser(userId: string): Promise<OAuth2Client> {
+    const user = await this.users.getById(userId);
+    if (!user?.refresh_token_encrypted || user.needs_reauth) {
+      throw new ProviderError('reauth_required', 'The user must log in again');
+    }
+    const key = this.config.encryptionKey;
+    const client = this.makeClient();
+    client.setCredentials({
+      refresh_token: decryptToken(user.refresh_token_encrypted, key),
+      ...(user.access_token_encrypted
+        ? { access_token: decryptToken(user.access_token_encrypted, key) }
+        : {}),
+      ...(user.token_expires_at ? { expiry_date: new Date(user.token_expires_at).getTime() } : {}),
+    });
+    this.attachTokenListener(client, userId);
+    return client;
+  }
+
+  /**
    * Persistence listener. When the OAuth2 client refreshes (or is issued) tokens,
    * the new values are encrypted and written to the users table immediately.
    * A refresh token is written only when Google actually sends one.

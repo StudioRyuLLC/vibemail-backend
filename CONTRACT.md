@@ -163,21 +163,21 @@ Plus the shared errors in section 2 (`UNAUTHENTICATED`, `INTERNAL_ERROR`, `GMAIL
 
 ### 4.5 Pub/Sub webhook receiver: `POST /webhook/gmail`
 
-Called by Google Cloud Pub/Sub, not by the frontend. It uses no bearer token and returns no typed JSON errors.
+Called by Google Cloud Pub/Sub, not by the frontend. It uses no bearer token. Its failures use the error envelope, with only the statuses below. The public path is `/webhook/gmail`; the function file is `api/webhook/gmail.ts`, and `vercel.json` rewrites `/webhook/gmail` to it.
 
 **Verification:** the Pub/Sub push subscription's endpoint URL carries a shared secret, `/webhook/gmail?token=<secret>`. The engine compares `token` to `GOOGLE_PUBSUB_VERIFICATION_TOKEN` in constant time. The token is never logged; request logs redact the query string.
 
 **Request body (Pub/Sub push):** `{ message: { data: string, messageId: string, publishTime: string }, subscription: string }`. `data` is base64url of `{ "emailAddress": string, "historyId": string }`. The `historyId` in the notification is the new ID to store after the delta is applied.
 
-**Behaviour:** find the user by `emailAddress`. Call `users.history.list` with `startHistoryId` set to the user's stored `gmail_history_id`. For each history record, fetch and upsert added messages, apply label changes (so read state stays correct), and delete rows for removed messages. Then store the new `historyId`. Recovery: if Gmail reports the start history ID as too old (404), or the user has no stored `gmail_history_id` (the initial sync failed), re-run the initial sync.
+**Behaviour:** find the user by `emailAddress`. Call `users.history.list` with `startHistoryId` set to the user's stored `gmail_history_id`. For each history record, fetch and upsert added messages, apply label changes (so read state stays correct), and delete rows for removed messages. Then store the `historyId` returned by the last `history.list` page. Recovery: if Gmail reports the start history ID as too old (404), or the user has no stored `gmail_history_id` (the initial sync failed), re-run the initial sync.
 
-**Response:** `204` once the delta is applied, including when the user is unknown or the delta is empty, so Pub/Sub does not retry. `401` if `token` is missing or wrong. `500` on a processing failure, so Pub/Sub retries.
+**Response:** `204` once the delta is applied, including when the user is unknown or the delta is empty, so Pub/Sub does not retry. `401` (`UNAUTHENTICATED` envelope) if `token` is missing or wrong. `500` (`INTERNAL_ERROR` envelope) on a processing failure, so Pub/Sub retries. A notification that cannot be decoded, or one for a user who must log in again, is acknowledged with `204` because a retry cannot succeed.
 
 ### 4.6 Watch renewal job: `GET /api/cron/renew-watch`
 
 Called by the platform scheduler (Vercel cron or Schedules), not by the frontend, and outside `/api/v1`. Entry point in `api/cron`, logic in `src/cron`.
 
-**Verification:** `Authorization: Bearer <CRON_SECRET>`, compared in constant time. `401` otherwise. `CRON_SECRET` is added to `.env.example`.
+**Verification:** `Authorization: Bearer <CRON_SECRET>`, compared in constant time. `401` (`UNAUTHENTICATED` envelope) otherwise. `CRON_SECRET` is in `.env.example`.
 
 **Behaviour:** runs once a day (Google recommends daily; the hard limit is 7 days). For every user, call `users.watch` with `GOOGLE_PUBSUB_TOPIC` and `labelIds: ["INBOX"]` and store the returned `expiration`. A user whose refresh token is dead (`invalid_grant`) is skipped and marked as needing re-login; one user's failure never stops the rest. The job does not change `gmail_history_id`.
 
@@ -222,10 +222,11 @@ The project is complete when all of these are true:
 | `GMAIL_REAUTH_REQUIRED` | 401 | send, mark read |
 | `GMAIL_RATE_LIMITED` | 429 | send, mark read |
 | `GMAIL_UPSTREAM_ERROR` | 502 | send, mark read |
-| `INTERNAL_ERROR` | 500 | list, send, mark read |
+| `METHOD_NOT_ALLOWED` | 405 | every JSON endpoint, webhook and renewal job (wrong HTTP method; adds an `Allow` header) |
+| `INTERNAL_ERROR` | 500 | list, send, mark read, webhook |
 | `access_denied`, `invalid_state`, `token_exchange_failed` | redirect query | OAuth callback |
-| plain `204`, `401`, `500` statuses | status only | Pub/Sub webhook |
-| plain `200`, `401` statuses | status only | Watch renewal job |
+| `204` success, `UNAUTHENTICATED` 401, `INTERNAL_ERROR` 500 | status plus envelope on errors | Pub/Sub webhook |
+| `200` success, `UNAUTHENTICATED` 401 | status plus envelope on errors | Watch renewal job |
 
 ## 8. Data model: stored message
 

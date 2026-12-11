@@ -1,0 +1,3 @@
+{
+  "rewrites": [{ "source": "/webhook/gmail", "destination": "/api/webhook/gmail" }]
+}
