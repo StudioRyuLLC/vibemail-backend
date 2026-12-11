@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { createSupabaseMessageRepository, type MessageRepository } from '../../db/messages';
-import { createSupabaseUserRepository, type UserRepository } from '../../db/users';
+import { createDb, type Db } from '../../db';
+import type { MessageRepository } from '../../db/messages';
+import type { UserRepository } from '../../db/users';
 import { createRenewWatchHandler } from '../../cron/renew-watch';
 import { createMessageHandlers } from '../../middleware/messages';
 import { runInitialSync } from '../../sync/initial-sync';
@@ -10,6 +11,7 @@ import { createOAuthHandlers } from './oauth-handlers';
 import { createSessionFactory, type SessionFactory } from './provider';
 
 export type Services = {
+  db: Db;
   users: UserRepository;
   messages: MessageRepository;
   auth: GmailAuth;
@@ -35,7 +37,8 @@ export function getServices(): Services {
   supabase = createClient(need('SUPABASE_URL'), need('SUPABASE_SERVICE_ROLE_KEY'), {
     auth: { persistSession: false },
   });
-  const users = createSupabaseUserRepository(supabase);
+  const db = createDb(supabase);
+  const users = db.users;
   // Log messages only: error text from these paths never contains token values.
   const auth = new GmailAuth({
     config,
@@ -44,8 +47,9 @@ export function getServices(): Services {
     onWatchError: (err) => console.error('oauth: watch registration failed:', err.message),
   });
   services = {
+    db,
     users,
-    messages: createSupabaseMessageRepository(supabase),
+    messages: db.messages,
     auth,
     sessionFor: createSessionFactory(auth, config.pubsubTopic),
     frontendUrl: need('FRONTEND_URL'),
@@ -68,8 +72,7 @@ export function getOAuthHandlers(): Handlers {
       runInitialSync({
         userId,
         session: await s.sessionFor(userId),
-        users: s.users,
-        messages: s.messages,
+        db: s.db,
       }),
     onError: (err) => console.error('oauth: callback step failed:', err.message),
   });
@@ -82,7 +85,7 @@ let messageHandlers: ReturnType<typeof createMessageHandlers> | undefined;
 export function getMessageHandlers(): ReturnType<typeof createMessageHandlers> {
   if (messageHandlers) return messageHandlers;
   const s = getServices();
-  messageHandlers = createMessageHandlers({ messages: s.messages, sessionFor: s.sessionFor });
+  messageHandlers = createMessageHandlers({ messages: s.messages, db: s.db, sessionFor: s.sessionFor });
   return messageHandlers;
 }
 
@@ -95,7 +98,7 @@ export function getWebhook(): ReturnType<typeof createGmailWebhook> {
   webhook = createGmailWebhook({
     verificationToken: need('GOOGLE_PUBSUB_VERIFICATION_TOKEN'),
     users: s.users,
-    messages: s.messages,
+    db: s.db,
     sessionFor: s.sessionFor,
     onError: (err) => console.error('webhook:', err.message),
   });

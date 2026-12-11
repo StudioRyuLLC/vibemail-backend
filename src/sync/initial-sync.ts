@@ -1,5 +1,4 @@
-import type { MessageRepository } from '../db/messages';
-import type { UserRepository } from '../db/users';
+import type { SyncDb } from './index';
 import { INBOX, type MailProviderSession } from '../types/provider';
 
 export const INITIAL_SYNC_LIMIT = 50;
@@ -7,8 +6,7 @@ export const INITIAL_SYNC_LIMIT = 50;
 export type InitialSyncDeps = {
   userId: string;
   session: Pick<MailProviderSession, 'getProfile' | 'listMessages'>;
-  users: Pick<UserRepository, 'setHistoryId'>;
-  messages: Pick<MessageRepository, 'upsertMany'>;
+  db: Pick<SyncDb, 'upsertMessage' | 'updateHistoryId'>;
   limit?: number;
 };
 
@@ -20,14 +18,13 @@ export type InitialSyncDeps = {
 export async function runInitialSync({
   userId,
   session,
-  users,
-  messages,
+  db,
   limit = INITIAL_SYNC_LIMIT,
 }: InitialSyncDeps): Promise<{ stored: number }> {
   const profile = await session.getProfile();
-  await users.setHistoryId(userId, profile.syncCursor);
+  await db.updateHistoryId(userId, profile.syncCursor);
 
   const { messages: recent } = await session.listMessages({ label: INBOX, limit });
-  await messages.upsertMany(userId, recent);
+  await db.upsertMessage(userId, recent);
   return { stored: recent.length };
 }
