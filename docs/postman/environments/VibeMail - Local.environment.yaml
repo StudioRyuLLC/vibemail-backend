@@ -1,0 +1,8 @@
+name: VibeMail - Local
+values:
+  - key: baseUrl
+    value: ''
+  - key: jwt
+    value: ''
+  - key: messageId
+    value: ''

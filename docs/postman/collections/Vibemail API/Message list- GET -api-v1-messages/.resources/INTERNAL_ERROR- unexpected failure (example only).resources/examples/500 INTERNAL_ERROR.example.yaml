@@ -1,0 +1,21 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/api/v1/messages"
+  method: GET
+  headers:
+    Authorization: Bearer {{jwt}}
+response:
+  statusCode: 500
+  statusText: Internal Server Error
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "INTERNAL_ERROR",
+          "message": "Unexpected error."
+        }
+      }
+order: 1000

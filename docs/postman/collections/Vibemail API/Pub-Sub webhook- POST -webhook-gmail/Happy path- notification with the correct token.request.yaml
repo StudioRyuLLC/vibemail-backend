@@ -1,0 +1,33 @@
+$kind: http-request
+name: "Happy path: notification with the correct token"
+description: "Sample data: eyJlbWFpbEFkZHJlc3MiOiJ5b3VAZXhhbXBsZS5jb20iLCJoaXN0b3J5SWQiOiIxMjM0NSJ9"
+url: "{{baseUrl}}/webhook/gmail?token={{webhookToken}}"
+method: POST
+headers:
+  Content-Type: application/json
+queryParams:
+  token: "{{webhookToken}}"
+body:
+  type: json
+  content: |-
+    {
+      "message": {
+        "data": "{{pushData}}",
+        "messageId": "1234567890",
+        "publishTime": "2026-01-01T00:00:00.000Z"
+      },
+      "subscription": "projects/your-project-id/subscriptions/vibemail-gmail-push"
+    }
+scripts:
+  - type: beforeRequest
+    code: |-
+      const email = pm.collectionVariables.get("userEmail") || "you@example.com";
+      const json = JSON.stringify({ emailAddress: email, historyId: pm.collectionVariables.get("historyId") || "12345" });
+      pm.collectionVariables.set("pushData", Buffer.from(json).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""));
+    language: text/javascript
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 204", () => pm.response.to.have.status(204));
+      pm.test("No body", () => pm.expect(pm.response.text()).to.eql(""));
+    language: text/javascript
+order: 1000

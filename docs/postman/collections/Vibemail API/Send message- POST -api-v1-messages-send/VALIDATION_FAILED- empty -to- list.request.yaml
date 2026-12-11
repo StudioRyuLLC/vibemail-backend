@@ -1,0 +1,31 @@
+$kind: http-request
+name: 'VALIDATION_FAILED: empty "to" list'
+url: "{{baseUrl}}/api/v1/messages/send"
+method: POST
+headers:
+  Authorization: Bearer {{jwt}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "to": [],
+      "cc": [
+        "copy@example.com"
+      ],
+      "subject": "Hello from Vibemail",
+      "body": "This is a test message sent through the Vibemail engine.",
+      "bodyFormat": "text"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 400', () => pm.response.to.have.status(400));
+      pm.test('Error envelope has code VALIDATION_FAILED', () => {
+        const body = pm.response.json();
+        pm.expect(body).to.have.property("error");
+        pm.expect(body.error.code).to.eql("VALIDATION_FAILED");
+        pm.expect(body.error.message).to.be.a("string");
+      });
+    language: text/javascript
+order: 7000

@@ -1,0 +1,9 @@
+$kind: http-request
+name: "INTERNAL_ERROR: unexpected failure (example only)"
+description: This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape.
+url: "{{baseUrl}}/api/v1/messages/{{messageId}}/read"
+method: POST
+headers:
+  Authorization: Bearer {{jwt}}
+examples: ./.resources/INTERNAL_ERROR- unexpected failure (example only).resources/examples
+order: 10000

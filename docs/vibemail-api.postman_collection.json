@@ -1,0 +1,3130 @@
+{
+  "info": {
+    "name": "Vibemail API",
+    "description": "Requests for every endpoint in CONTRACT.md, with a happy path and one request per named error code. Set baseUrl to switch between local (http://localhost:3000) and production. Fill in jwt (from the OAuth callback redirect fragment), webhookToken, cronSecret and userEmail. Variables messageId, threadId, rfcMessageId and cursor are filled in by the message list test script.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "jwt",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "webhookToken",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "cronSecret",
+      "value": "",
+      "type": "secret"
+    },
+    {
+      "key": "userEmail",
+      "value": "you@example.com",
+      "type": "string"
+    },
+    {
+      "key": "historyId",
+      "value": "12345",
+      "type": "string"
+    },
+    {
+      "key": "authCode",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "oauthState",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "messageId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "threadId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "rfcMessageId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "cursor",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "pushData",
+      "value": "eyJlbWFpbEFkZHJlc3MiOiJ7e3VzZXJFbWFpbH19IiwiaGlzdG9yeUlkIjoiMTIzNDUifQ",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Begin login: GET /api/v1/auth/google",
+      "description": "Starts OAuth. Redirects (302) to Google with a state value, and sets the vm_oauth_state cookie. No contract section; included because the callback depends on it.",
+      "item": [
+        {
+          "name": "Happy path: redirect to Google consent",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/google",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "google"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirects to Google\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"accounts.google.com\"));",
+                  "pm.test(\"Requests offline access\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"access_type=offline\"));",
+                  "pm.test(\"Sets the state cookie\", () => pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"vm_oauth_state=\"));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "OAuth callback: GET /api/v1/auth/google/callback",
+      "description": "No bearer token. Browser navigation, so every result is a 302 redirect to FRONTEND_URL and never JSON. Success: /inbox#token=<jwt>. Failure: /login?error=<code>. The happy path needs a real authorization code from Google, so run begin login in a browser first and copy `code` and `state` from the redirect.",
+      "item": [
+        {
+          "name": "Happy path: code exchanged, JWT issued",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "vm_oauth_state={{oauthState}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/google/callback?code={{authCode}}&state={{oauthState}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "google",
+                "callback"
+              ],
+              "query": [
+                {
+                  "key": "code",
+                  "value": "{{authCode}}"
+                },
+                {
+                  "key": "state",
+                  "value": "{{oauthState}}"
+                }
+              ]
+            },
+            "description": "Set the collection variables authCode and oauthState first (single use; codes expire in minutes). Expect Location: {FRONTEND_URL}/inbox#token=<jwt>. Copy the token into the jwt variable."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirects to /inbox#token=\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/inbox#token=\"));",
+                  "pm.test(\"Location carries a JWT in the fragment\", () => {",
+                  "  const token = pm.response.headers.get(\"Location\").split(\"#token=\")[1];",
+                  "  pm.expect(token.split(\".\")).to.have.length(3);",
+                  "  pm.collectionVariables.set(\"jwt\", token);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "access_denied: user declined consent",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/google/callback?error=access_denied",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "google",
+                "callback"
+              ],
+              "query": [
+                {
+                  "key": "error",
+                  "value": "access_denied"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirects to /login?error=access_denied\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/login?error=access_denied\"));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "invalid_state: state does not match the cookie",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "vm_oauth_state=a-different-state"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/google/callback?code=any-code&state=not-the-stored-state",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "google",
+                "callback"
+              ],
+              "query": [
+                {
+                  "key": "code",
+                  "value": "any-code"
+                },
+                {
+                  "key": "state",
+                  "value": "not-the-stored-state"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirects to /login?error=invalid_state\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/login?error=invalid_state\"));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "invalid_state: state cookie missing",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/google/callback?code=any-code&state=some-state",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "google",
+                "callback"
+              ],
+              "query": [
+                {
+                  "key": "code",
+                  "value": "any-code"
+                },
+                {
+                  "key": "state",
+                  "value": "some-state"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirects to /login?error=invalid_state\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/login?error=invalid_state\"));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        },
+        {
+          "name": "token_exchange_failed: Google rejects the code",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "vm_oauth_state=postman-state"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/google/callback?code=invalid-authorization-code&state=postman-state",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "auth",
+                "google",
+                "callback"
+              ],
+              "query": [
+                {
+                  "key": "code",
+                  "value": "invalid-authorization-code"
+                },
+                {
+                  "key": "state",
+                  "value": "postman-state"
+                }
+              ]
+            },
+            "description": "State matches the cookie, so the engine calls Google, which rejects the made-up code. Needs working Google credentials in the server environment."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 302\", () => pm.response.to.have.status(302));",
+                  "pm.test(\"Redirects to /login?error=token_exchange_failed\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/login?error=token_exchange_failed\"));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "followRedirects": false
+          }
+        }
+      ]
+    },
+    {
+      "name": "Message list: GET /api/v1/messages",
+      "description": "Bearer JWT required. Reads Postgres only and never calls Gmail. Query: label (default INBOX), limit (1 to 100, default 25), cursor (opaque, from nextCursor).",
+      "item": [
+        {
+          "name": "Happy path: first page of the inbox",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages?label=INBOX&limit=25",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "label",
+                  "value": "INBOX"
+                },
+                {
+                  "key": "limit",
+                  "value": "25"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Has messages array and nextCursor\", () => {",
+                  "  pm.expect(body.messages).to.be.an(\"array\");",
+                  "  pm.expect(body).to.have.property(\"nextCursor\");",
+                  "});",
+                  "pm.test(\"Messages match the contract shape\", () => {",
+                  "  body.messages.forEach((m) => {",
+                  "    [\"id\",\"threadId\",\"historyId\",\"internalDate\",\"subject\",\"from\",\"to\",\"cc\",\"bcc\",\"snippet\",\"labelIds\",\"isRead\",\"sizeEstimate\",\"syncedAt\"].forEach((k) => pm.expect(m).to.have.property(k));",
+                  "  });",
+                  "});",
+                  "if (body.messages.length) {",
+                  "  pm.collectionVariables.set(\"messageId\", body.messages[0].id);",
+                  "  pm.collectionVariables.set(\"threadId\", body.messages[0].threadId);",
+                  "  pm.collectionVariables.set(\"rfcMessageId\", body.messages[0].rfcMessageId || \"\");",
+                  "}",
+                  "pm.collectionVariables.set(\"cursor\", body.nextCursor || \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Happy path: next page using the saved cursor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages?limit=25&cursor={{cursor}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "25"
+                },
+                {
+                  "key": "cursor",
+                  "value": "{{cursor}}"
+                }
+              ]
+            },
+            "description": "Run the first-page request first. If nextCursor was null the cursor variable is empty and this request returns VALIDATION_FAILED."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Happy path: another label (SENT)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages?label=SENT&limit=10",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "label",
+                  "value": "SENT"
+                },
+                {
+                  "key": "limit",
+                  "value": "10"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: no Authorization header",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: malformed or invalid token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer not-a-valid-jwt"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: wrong scheme",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Basic dXNlcjpwYXNz"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: limit below 1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages?limit=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "0"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: limit above 100",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages?limit=101",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "101"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: limit is not an integer",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages?limit=abc",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "abc"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: empty label",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages?label=",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "label",
+                  "value": ""
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: malformed cursor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages?cursor=this-is-not-a-cursor",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ],
+              "query": [
+                {
+                  "key": "cursor",
+                  "value": "this-is-not-a-cursor"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "METHOD_NOT_ALLOWED: POST on a GET endpoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 405', () => pm.response.to.have.status(405));",
+                  "pm.test('Error envelope has code METHOD_NOT_ALLOWED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"METHOD_NOT_ALLOWED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "INTERNAL_ERROR: unexpected failure (example only)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages"
+              ]
+            },
+            "description": "This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape. For example, it appears if the database is unreachable."
+          },
+          "response": [
+            {
+              "name": "500 INTERNAL_ERROR",
+              "originalRequest": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{jwt}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/messages",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "messages"
+                  ]
+                }
+              },
+              "status": "Internal Server Error",
+              "code": 500,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"INTERNAL_ERROR\",\n    \"message\": \"Unexpected error.\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Send message: POST /api/v1/messages/send",
+      "description": "Bearer JWT required. Sends through Gmail on the user's behalf, stores the sent message and returns it with 201. Body: to[] (at least 1), cc?, bcc?, subject, body (non-empty), bodyFormat? (\"text\" default or \"html\"), threadId?, inReplyTo?.",
+      "item": [
+        {
+          "name": "Happy path: plain text",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "description": "Sends a real email. Change the recipient first.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"Returns the stored message\", () => {",
+                  "  const m = pm.response.json();",
+                  "  pm.expect(m.id).to.be.a(\"string\");",
+                  "  pm.expect(m.labelIds).to.include(\"SENT\");",
+                  "  pm.expect(m.subject).to.eql(\"Hello from Vibemail\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Happy path: HTML body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"subject\": \"HTML message\",\n  \"body\": \"<h1>Hello</h1><p>From Vibemail.</p>\",\n  \"bodyFormat\": \"html\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Happy path: reply in a thread",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "description": "Run the message list happy path first so threadId and rfcMessageId are filled in. The subject must match the thread subject for Gmail to thread the reply.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"subject\": \"Re: Hello from Vibemail\",\n  \"body\": \"Replying in the same conversation.\",\n  \"threadId\": \"{{threadId}}\",\n  \"inReplyTo\": \"{{rfcMessageId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: no Authorization header",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: invalid token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer not-a-valid-jwt"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: required fields missing",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: empty \"to\" list",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: malformed email address",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"not-an-email\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: empty body text",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"\",\n  \"bodyFormat\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: invalid bodyFormat",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"markdown\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: line break in subject (header injection)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hi\\r\\nBcc: attacker@example.com\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: body is not valid JSON",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"to\": [\"recipient@example.com\", ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "SEND_REJECTED: Gmail refuses the thread",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "description": "A threadId that does not exist makes Gmail refuse the message. Gmail's exact behaviour can vary, so treat a different result as a Gmail change, not an engine bug.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\",\n  \"threadId\": \"0000000000000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422', () => pm.response.to.have.status(422));",
+                  "pm.test('Error envelope has code SEND_REJECTED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"SEND_REJECTED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GMAIL_REAUTH_REQUIRED: Google access revoked (example)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "description": "To trigger it for real: revoke the app at myaccount.google.com/permissions (or wait for a Testing-mode token to expire after 7 days), then send. This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "401 GMAIL_REAUTH_REQUIRED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{jwt}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/messages/send",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "messages",
+                    "send"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}"
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"GMAIL_REAUTH_REQUIRED\",\n    \"message\": \"Google access was revoked or expired. Log in again.\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "GMAIL_RATE_LIMITED: Gmail quota hit (example)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "description": "This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape. The response also carries a Retry-After header.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "429 GMAIL_RATE_LIMITED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{jwt}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/messages/send",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "messages",
+                    "send"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}"
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Retry-After",
+                  "value": "60"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"GMAIL_RATE_LIMITED\",\n    \"message\": \"Gmail rate limit reached. Try again later.\",\n    \"retryAfterSeconds\": 60\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "GMAIL_UPSTREAM_ERROR: Gmail unavailable (example)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "description": "This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "502 GMAIL_UPSTREAM_ERROR",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{jwt}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/messages/send",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "messages",
+                    "send"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}"
+                }
+              },
+              "status": "Bad Gateway",
+              "code": 502,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"GMAIL_UPSTREAM_ERROR\",\n    \"message\": \"Gmail is unavailable. Try again later.\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "INTERNAL_ERROR: unexpected failure (example only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/send",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "send"
+              ]
+            },
+            "description": "This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "500 INTERNAL_ERROR",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{jwt}}"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/messages/send",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "messages",
+                    "send"
+                  ]
+                },
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"to\": [\n    \"recipient@example.com\"\n  ],\n  \"cc\": [\n    \"copy@example.com\"\n  ],\n  \"subject\": \"Hello from Vibemail\",\n  \"body\": \"This is a test message sent through the Vibemail engine.\",\n  \"bodyFormat\": \"text\"\n}"
+                }
+              },
+              "status": "Internal Server Error",
+              "code": 500,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"INTERNAL_ERROR\",\n    \"message\": \"Unexpected error.\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Mark as read: POST /api/v1/messages/:id/read",
+      "description": "Bearer JWT required. No body. Removes the UNREAD label in Gmail, stores the refreshed message and returns it. Idempotent: marking a read message succeeds.",
+      "item": [
+        {
+          "name": "Happy path: mark a message read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "{{messageId}}",
+                "read"
+              ]
+            },
+            "description": "Run the message list happy path first so messageId is filled in."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Message is read\", () => {",
+                  "  const m = pm.response.json();",
+                  "  pm.expect(m.isRead).to.eql(true);",
+                  "  pm.expect(m.labelIds).to.not.include(\"UNREAD\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Happy path: marking again is idempotent",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "{{messageId}}",
+                "read"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Still read\", () => pm.expect(pm.response.json().isRead).to.eql(true));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: no Authorization header",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "{{messageId}}",
+                "read"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: invalid token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer not-a-valid-jwt"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "{{messageId}}",
+                "read"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "MESSAGE_NOT_FOUND: Gmail has no such message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/ffffffffffffffff/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "ffffffffffffffff",
+                "read"
+              ]
+            },
+            "description": "A well-formed id that does not exist in the mailbox."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404', () => pm.response.to.have.status(404));",
+                  "pm.test('Error envelope has code MESSAGE_NOT_FOUND', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"MESSAGE_NOT_FOUND\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "VALIDATION_FAILED: id has unexpected characters",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/bad%20id/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "bad%20id",
+                "read"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Error envelope has code VALIDATION_FAILED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"VALIDATION_FAILED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GMAIL_REAUTH_REQUIRED: Google access revoked (example)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "{{messageId}}",
+                "read"
+              ]
+            },
+            "description": "This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape."
+          },
+          "response": [
+            {
+              "name": "401 GMAIL_REAUTH_REQUIRED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{jwt}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "messages",
+                    "{{messageId}}",
+                    "read"
+                  ]
+                }
+              },
+              "status": "Unauthorized",
+              "code": 401,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"GMAIL_REAUTH_REQUIRED\",\n    \"message\": \"Google access was revoked or expired. Log in again.\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "GMAIL_RATE_LIMITED: Gmail quota hit (example)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "{{messageId}}",
+                "read"
+              ]
+            },
+            "description": "This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape."
+          },
+          "response": [
+            {
+              "name": "429 GMAIL_RATE_LIMITED",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{jwt}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "messages",
+                    "{{messageId}}",
+                    "read"
+                  ]
+                }
+              },
+              "status": "Too Many Requests",
+              "code": 429,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                },
+                {
+                  "key": "Retry-After",
+                  "value": "60"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"GMAIL_RATE_LIMITED\",\n    \"message\": \"Gmail rate limit reached. Try again later.\",\n    \"retryAfterSeconds\": 60\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "GMAIL_UPSTREAM_ERROR: Gmail unavailable (example)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "{{messageId}}",
+                "read"
+              ]
+            },
+            "description": "This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape."
+          },
+          "response": [
+            {
+              "name": "502 GMAIL_UPSTREAM_ERROR",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{jwt}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "messages",
+                    "{{messageId}}",
+                    "read"
+                  ]
+                }
+              },
+              "status": "Bad Gateway",
+              "code": 502,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"GMAIL_UPSTREAM_ERROR\",\n    \"message\": \"Gmail is unavailable. Try again later.\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "INTERNAL_ERROR: unexpected failure (example only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "v1",
+                "messages",
+                "{{messageId}}",
+                "read"
+              ]
+            },
+            "description": "This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape."
+          },
+          "response": [
+            {
+              "name": "500 INTERNAL_ERROR",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{jwt}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/messages/{{messageId}}/read",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "messages",
+                    "{{messageId}}",
+                    "read"
+                  ]
+                }
+              },
+              "status": "Internal Server Error",
+              "code": 500,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"INTERNAL_ERROR\",\n    \"message\": \"Unexpected error.\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Pub/Sub webhook: POST /webhook/gmail",
+      "description": "Called by Google Cloud Pub/Sub, not the frontend. Outside /api/v1 and exempt from bearer auth; verified by the shared ?token= query value (GOOGLE_PUBSUB_VERIFICATION_TOKEN). Success is 204 with no body. Errors use the error envelope. The `data` field is base64url of {\"emailAddress\",\"historyId\"}; the sample decodes to you@example.com, so set userEmail to a real user and the pre-request script rebuilds it.",
+      "item": [
+        {
+          "name": "Happy path: notification with the correct token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhook/gmail?token={{webhookToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhook",
+                "gmail"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "{{webhookToken}}"
+                }
+              ]
+            },
+            "description": "Sample data: eyJlbWFpbEFkZHJlc3MiOiJ5b3VAZXhhbXBsZS5jb20iLCJoaXN0b3J5SWQiOiIxMjM0NSJ9",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": {\n    \"data\": \"{{pushData}}\",\n    \"messageId\": \"1234567890\",\n    \"publishTime\": \"2026-01-01T00:00:00.000Z\"\n  },\n  \"subscription\": \"projects/your-project-id/subscriptions/vibemail-gmail-push\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const email = pm.collectionVariables.get(\"userEmail\") || \"you@example.com\";",
+                  "const json = JSON.stringify({ emailAddress: email, historyId: pm.collectionVariables.get(\"historyId\") || \"12345\" });",
+                  "pm.collectionVariables.set(\"pushData\", Buffer.from(json).toString(\"base64\").replace(/\\+/g, \"-\").replace(/\\//g, \"_\").replace(/=+$/, \"\"));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));",
+                  "pm.test(\"No body\", () => pm.expect(pm.response.text()).to.eql(\"\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown user is acknowledged (204)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhook/gmail?token={{webhookToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhook",
+                "gmail"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "{{webhookToken}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": {\n    \"data\": \"eyJlbWFpbEFkZHJlc3MiOiJub2JvZHlAZXhhbXBsZS5pbnZhbGlkIiwiaGlzdG9yeUlkIjoiMSJ9\",\n    \"messageId\": \"1234567890\",\n    \"publishTime\": \"2026-01-01T00:00:00.000Z\"\n  },\n  \"subscription\": \"projects/your-project-id/subscriptions/vibemail-gmail-push\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Undecodable notification is acknowledged (204)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhook/gmail?token={{webhookToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhook",
+                "gmail"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "{{webhookToken}}"
+                }
+              ]
+            },
+            "description": "A message that can never be processed is acknowledged so Pub/Sub does not retry it forever.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": {\n    \"data\": \"bm90LWpzb24\",\n    \"messageId\": \"1234567890\",\n    \"publishTime\": \"2026-01-01T00:00:00.000Z\"\n  },\n  \"subscription\": \"projects/your-project-id/subscriptions/vibemail-gmail-push\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: token missing",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhook/gmail",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhook",
+                "gmail"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": {\n    \"data\": \"eyJlbWFpbEFkZHJlc3MiOiJ5b3VAZXhhbXBsZS5jb20iLCJoaXN0b3J5SWQiOiIxMjM0NSJ9\",\n    \"messageId\": \"1234567890\",\n    \"publishTime\": \"2026-01-01T00:00:00.000Z\"\n  },\n  \"subscription\": \"projects/your-project-id/subscriptions/vibemail-gmail-push\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: wrong token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhook/gmail?token=wrong-token",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhook",
+                "gmail"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "wrong-token"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": {\n    \"data\": \"eyJlbWFpbEFkZHJlc3MiOiJ5b3VAZXhhbXBsZS5jb20iLCJoaXN0b3J5SWQiOiIxMjM0NSJ9\",\n    \"messageId\": \"1234567890\",\n    \"publishTime\": \"2026-01-01T00:00:00.000Z\"\n  },\n  \"subscription\": \"projects/your-project-id/subscriptions/vibemail-gmail-push\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "METHOD_NOT_ALLOWED: GET on a POST endpoint",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/webhook/gmail?token={{webhookToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhook",
+                "gmail"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "{{webhookToken}}"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 405', () => pm.response.to.have.status(405));",
+                  "pm.test('Error envelope has code METHOD_NOT_ALLOWED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"METHOD_NOT_ALLOWED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "INTERNAL_ERROR: processing failure (example only)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhook/gmail?token={{webhookToken}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhook",
+                "gmail"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "{{webhookToken}}"
+                }
+              ]
+            },
+            "description": "This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape. Pub/Sub retries on 500.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": {\n    \"data\": \"eyJlbWFpbEFkZHJlc3MiOiJ5b3VAZXhhbXBsZS5jb20iLCJoaXN0b3J5SWQiOiIxMjM0NSJ9\",\n    \"messageId\": \"1234567890\",\n    \"publishTime\": \"2026-01-01T00:00:00.000Z\"\n  },\n  \"subscription\": \"projects/your-project-id/subscriptions/vibemail-gmail-push\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [
+            {
+              "name": "500 INTERNAL_ERROR",
+              "originalRequest": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/webhook/gmail?token={{webhookToken}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "webhook",
+                    "gmail"
+                  ],
+                  "query": [
+                    {
+                      "key": "token",
+                      "value": "{{webhookToken}}"
+                    }
+                  ]
+                }
+              },
+              "status": "Internal Server Error",
+              "code": 500,
+              "_postman_previewlanguage": "json",
+              "header": [
+                {
+                  "key": "Content-Type",
+                  "value": "application/json; charset=utf-8"
+                }
+              ],
+              "body": "{\n  \"error\": {\n    \"code\": \"INTERNAL_ERROR\",\n    \"message\": \"Could not process the notification.\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Watch renewal: GET /api/cron/renew-watch",
+      "description": "Called daily by the platform scheduler. Authenticated with Authorization: Bearer <CRON_SECRET>, not a user JWT. Returns { renewed, failed }.",
+      "item": [
+        {
+          "name": "Happy path: renew every active user",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cronSecret}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/cron/renew-watch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cron",
+                "renew-watch"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status is 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Reports counts\", () => {",
+                  "  const b = pm.response.json();",
+                  "  pm.expect(b.renewed).to.be.a(\"number\");",
+                  "  pm.expect(b.failed).to.be.a(\"number\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: no Authorization header",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cron/renew-watch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cron",
+                "renew-watch"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: wrong secret",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer wrong-secret"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/cron/renew-watch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cron",
+                "renew-watch"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "UNAUTHENTICATED: a user JWT is not the cron secret",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/cron/renew-watch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cron",
+                "renew-watch"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401', () => pm.response.to.have.status(401));",
+                  "pm.test('Error envelope has code UNAUTHENTICATED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"UNAUTHENTICATED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "METHOD_NOT_ALLOWED: POST on a GET endpoint",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{cronSecret}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/cron/renew-watch",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cron",
+                "renew-watch"
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 405', () => pm.response.to.have.status(405));",
+                  "pm.test('Error envelope has code METHOD_NOT_ALLOWED', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.have.property(\"error\");",
+                  "  pm.expect(body.error.code).to.eql(\"METHOD_NOT_ALLOWED\");",
+                  "  pm.expect(body.error.message).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

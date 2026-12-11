@@ -1,0 +1,15 @@
+$kind: http-request
+name: "Happy path: next page using the saved cursor"
+description: Run the first-page request first. If nextCursor was null the cursor variable is empty and this request returns VALIDATION_FAILED.
+url: "{{baseUrl}}/api/v1/messages?limit=25&cursor={{cursor}}"
+method: GET
+headers:
+  Authorization: Bearer {{jwt}}
+queryParams:
+  limit: "25"
+  cursor: "{{cursor}}"
+scripts:
+  - type: afterResponse
+    code: pm.test("Status is 200", () => pm.response.to.have.status(200));
+    language: text/javascript
+order: 2000

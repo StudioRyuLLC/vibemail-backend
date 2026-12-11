@@ -1,0 +1,35 @@
+$kind: http-request
+name: "SEND_REJECTED: Gmail refuses the thread"
+description: A threadId that does not exist makes Gmail refuse the message. Gmail's exact behaviour can vary, so treat a different result as a Gmail change, not an engine bug.
+url: "{{baseUrl}}/api/v1/messages/send"
+method: POST
+headers:
+  Authorization: Bearer {{jwt}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "to": [
+        "recipient@example.com"
+      ],
+      "cc": [
+        "copy@example.com"
+      ],
+      "subject": "Hello from Vibemail",
+      "body": "This is a test message sent through the Vibemail engine.",
+      "bodyFormat": "text",
+      "threadId": "0000000000000000"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 422', () => pm.response.to.have.status(422));
+      pm.test('Error envelope has code SEND_REJECTED', () => {
+        const body = pm.response.json();
+        pm.expect(body).to.have.property("error");
+        pm.expect(body.error.code).to.eql("SEND_REJECTED");
+        pm.expect(body.error.message).to.be.a("string");
+      });
+    language: text/javascript
+order: 13000

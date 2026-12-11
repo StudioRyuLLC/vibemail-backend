@@ -1,0 +1,18 @@
+$kind: http-request
+name: "UNAUTHENTICATED: malformed or invalid token"
+url: "{{baseUrl}}/api/v1/messages"
+method: GET
+headers:
+  Authorization: "{{bearer_token_18u4}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 401', () => pm.response.to.have.status(401));
+      pm.test('Error envelope has code UNAUTHENTICATED', () => {
+        const body = pm.response.json();
+        pm.expect(body).to.have.property("error");
+        pm.expect(body.error.code).to.eql("UNAUTHENTICATED");
+        pm.expect(body.error.message).to.be.a("string");
+      });
+    language: text/javascript
+order: 5000

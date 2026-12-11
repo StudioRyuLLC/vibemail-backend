@@ -1,0 +1,4 @@
+$kind: collection
+name: "Message list: GET /api/v1/messages"
+description: "Bearer JWT required. Reads Postgres only and never calls Gmail. Query: label (default INBOX), limit (1 to 100, default 25), cursor (opaque, from nextCursor)."
+order: 3000

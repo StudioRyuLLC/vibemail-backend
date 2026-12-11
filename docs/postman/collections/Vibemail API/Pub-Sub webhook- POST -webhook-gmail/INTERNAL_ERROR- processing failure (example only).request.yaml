@@ -1,0 +1,22 @@
+$kind: http-request
+name: "INTERNAL_ERROR: processing failure (example only)"
+description: This code cannot be triggered on demand against a healthy account, so this request has no test script. The saved example shows the exact response shape. Pub/Sub retries on 500.
+url: "{{baseUrl}}/webhook/gmail?token={{webhookToken}}"
+method: POST
+headers:
+  Content-Type: application/json
+queryParams:
+  token: "{{webhookToken}}"
+body:
+  type: json
+  content: |-
+    {
+      "message": {
+        "data": "eyJlbWFpbEFkZHJlc3MiOiJ5b3VAZXhhbXBsZS5jb20iLCJoaXN0b3J5SWQiOiIxMjM0NSJ9",
+        "messageId": "1234567890",
+        "publishTime": "2026-01-01T00:00:00.000Z"
+      },
+      "subscription": "projects/your-project-id/subscriptions/vibemail-gmail-push"
+    }
+examples: ./.resources/INTERNAL_ERROR- processing failure (example only).resources/examples
+order: 7000

@@ -1,0 +1,23 @@
+$kind: http-request
+name: "Happy path: HTML body"
+url: "{{baseUrl}}/api/v1/messages/send"
+method: POST
+headers:
+  Authorization: Bearer {{jwt}}
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "to": [
+        "recipient@example.com"
+      ],
+      "subject": "HTML message",
+      "body": "<h1>Hello</h1><p>From Vibemail.</p>",
+      "bodyFormat": "html"
+    }
+scripts:
+  - type: afterResponse
+    code: pm.test("Status is 201", () => pm.response.to.have.status(201));
+    language: text/javascript
+order: 2000

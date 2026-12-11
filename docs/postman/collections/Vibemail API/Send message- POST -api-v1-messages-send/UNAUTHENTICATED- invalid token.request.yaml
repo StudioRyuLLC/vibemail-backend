@@ -1,0 +1,33 @@
+$kind: http-request
+name: "UNAUTHENTICATED: invalid token"
+url: "{{baseUrl}}/api/v1/messages/send"
+method: POST
+headers:
+  Authorization: "{{bearer_token_18u4}}"
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "to": [
+        "recipient@example.com"
+      ],
+      "cc": [
+        "copy@example.com"
+      ],
+      "subject": "Hello from Vibemail",
+      "body": "This is a test message sent through the Vibemail engine.",
+      "bodyFormat": "text"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status is 401', () => pm.response.to.have.status(401));
+      pm.test('Error envelope has code UNAUTHENTICATED', () => {
+        const body = pm.response.json();
+        pm.expect(body).to.have.property("error");
+        pm.expect(body.error.code).to.eql("UNAUTHENTICATED");
+        pm.expect(body.error.message).to.be.a("string");
+      });
+    language: text/javascript
+order: 5000

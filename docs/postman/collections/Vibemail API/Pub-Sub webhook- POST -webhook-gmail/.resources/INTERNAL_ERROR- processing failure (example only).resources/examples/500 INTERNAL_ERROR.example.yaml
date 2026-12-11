@@ -1,0 +1,23 @@
+$kind: http-example
+request:
+  url: "{{baseUrl}}/webhook/gmail?token={{webhookToken}}"
+  method: POST
+  headers:
+    Content-Type: application/json
+  queryParams:
+    token: "{{webhookToken}}"
+response:
+  statusCode: 500
+  statusText: Internal Server Error
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "code": "INTERNAL_ERROR",
+          "message": "Could not process the notification."
+        }
+      }
+order: 1000

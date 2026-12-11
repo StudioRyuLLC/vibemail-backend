@@ -1,0 +1,19 @@
+$kind: http-request
+name: "token_exchange_failed: Google rejects the code"
+description: State matches the cookie, so the engine calls Google, which rejects the made-up code. Needs working Google credentials in the server environment.
+url: "{{baseUrl}}/api/v1/auth/google/callback?code=invalid-authorization-code&state=postman-state"
+method: GET
+headers:
+  Cookie: vm_oauth_state=postman-state
+queryParams:
+  code: invalid-authorization-code
+  state: postman-state
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 302", () => pm.response.to.have.status(302));
+      pm.test("Redirects to /login?error=token_exchange_failed", () => pm.expect(pm.response.headers.get("Location")).to.include("/login?error=token_exchange_failed"));
+    language: text/javascript
+settings:
+  followRedirects: false
+order: 5000

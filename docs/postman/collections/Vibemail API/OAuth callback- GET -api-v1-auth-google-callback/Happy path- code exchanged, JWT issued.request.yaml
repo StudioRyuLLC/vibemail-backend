@@ -1,0 +1,24 @@
+$kind: http-request
+name: "Happy path: code exchanged, JWT issued"
+description: "Set the collection variables authCode and oauthState first (single use; codes expire in minutes). Expect Location: {FRONTEND_URL}/inbox#token=<jwt>. Copy the token into the jwt variable."
+url: "{{baseUrl}}/api/v1/auth/google/callback?code={{authCode}}&state={{oauthState}}"
+method: GET
+headers:
+  Cookie: vm_oauth_state={{oauthState}}
+queryParams:
+  code: "{{authCode}}"
+  state: "{{oauthState}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 302", () => pm.response.to.have.status(302));
+      pm.test("Redirects to /inbox#token=", () => pm.expect(pm.response.headers.get("Location")).to.include("/inbox#token="));
+      pm.test("Location carries a JWT in the fragment", () => {
+        const token = pm.response.headers.get("Location").split("#token=")[1];
+        pm.expect(token.split(".")).to.have.length(3);
+        pm.collectionVariables.set("jwt", token);
+      });
+    language: text/javascript
+settings:
+  followRedirects: false
+order: 1000

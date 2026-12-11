@@ -1,0 +1,18 @@
+$kind: http-request
+name: "invalid_state: state does not match the cookie"
+url: "{{baseUrl}}/api/v1/auth/google/callback?code=any-code&state=not-the-stored-state"
+method: GET
+headers:
+  Cookie: vm_oauth_state=a-different-state
+queryParams:
+  code: any-code
+  state: not-the-stored-state
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 302", () => pm.response.to.have.status(302));
+      pm.test("Redirects to /login?error=invalid_state", () => pm.expect(pm.response.headers.get("Location")).to.include("/login?error=invalid_state"));
+    language: text/javascript
+settings:
+  followRedirects: false
+order: 3000

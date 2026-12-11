@@ -1,0 +1,31 @@
+$kind: http-request
+name: "Happy path: first page of the inbox"
+url: "{{baseUrl}}/api/v1/messages?label=INBOX&limit=25"
+method: GET
+headers:
+  Authorization: Bearer {{jwt}}
+queryParams:
+  label: INBOX
+  limit: "25"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 200", () => pm.response.to.have.status(200));
+      const body = pm.response.json();
+      pm.test("Has messages array and nextCursor", () => {
+        pm.expect(body.messages).to.be.an("array");
+        pm.expect(body).to.have.property("nextCursor");
+      });
+      pm.test("Messages match the contract shape", () => {
+        body.messages.forEach((m) => {
+          ["id","threadId","historyId","internalDate","subject","from","to","cc","bcc","snippet","labelIds","isRead","sizeEstimate","syncedAt"].forEach((k) => pm.expect(m).to.have.property(k));
+        });
+      });
+      if (body.messages.length) {
+        pm.collectionVariables.set("messageId", body.messages[0].id);
+        pm.collectionVariables.set("threadId", body.messages[0].threadId);
+        pm.collectionVariables.set("rfcMessageId", body.messages[0].rfcMessageId || "");
+      }
+      pm.collectionVariables.set("cursor", body.nextCursor || "");
+    language: text/javascript
+order: 1000

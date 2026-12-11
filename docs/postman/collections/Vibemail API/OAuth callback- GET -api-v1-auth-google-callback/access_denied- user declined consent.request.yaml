@@ -1,0 +1,15 @@
+$kind: http-request
+name: "access_denied: user declined consent"
+url: "{{baseUrl}}/api/v1/auth/google/callback?error=access_denied"
+method: GET
+queryParams:
+  error: access_denied
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Status is 302", () => pm.response.to.have.status(302));
+      pm.test("Redirects to /login?error=access_denied", () => pm.expect(pm.response.headers.get("Location")).to.include("/login?error=access_denied"));
+    language: text/javascript
+settings:
+  followRedirects: false
+order: 2000
