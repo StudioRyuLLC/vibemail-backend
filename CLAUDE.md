@@ -16,12 +16,17 @@ Planning-stage. The only substantive files are [CONTRACT.md](CONTRACT.md) (sourc
 
 ## Commands
 
-The `package.json` has no real scripts yet (`npm test` is the npm placeholder that exits 1), and there is no jest config. Installed tooling: `typescript` 5.9 (strict, `rootDir: src`, includes `src` and `api`), `jest` with `ts-jest` and `supertest`, `vercel`, `supabase-js`, `googleapis`.
+Scripts in `package.json`: `dev`, `build`, `test` (`jest --runInBand`), `db:push` and `db:types`. There is no jest config yet, so `npm test` cannot run TypeScript tests until a ts-jest config is added, and `src/index.ts` (the `dev` entry) does not exist yet. Installed tooling: `typescript` 5.9 (strict, `rootDir: src`, includes `src` and `api`), `jest` with `ts-jest` and `supertest`, `vercel`, `supabase-js`, `googleapis`.
 
 ```powershell
-npx tsc --noEmit                          # type check
-npx jest path/to/file.test.ts -t "name"   # single test (needs a ts-jest config first)
+npm test                                  # full suite; must exit 0 before the schema merges
+npx jest path/to/file.test.ts -t "name"   # single test
+npm run build                             # tsc compile to dist/
+npm run dev                               # ts-node src/index.ts
+npx tsc --noEmit                          # type check only
 npx vercel dev                            # local preview of the API functions
+npm run db:push                           # supabase db push (schema session)
+npm run db:types                          # generate types into types/database.ts (schema session)
 ```
 
 Env vars are listed in `.env.example` (Google OAuth and Pub/Sub, Supabase service role, `JWT_SECRET`, `ENCRYPTION_KEY`, `FRONTEND_URL`). `.env` is gitignored. The local OAuth redirect URI must be exactly `http://localhost:3000/api/v1/auth/google/callback`.
@@ -67,10 +72,9 @@ A Node/TypeScript/Express engine between a frontend and Gmail, with a Postgres c
 
 - **Watch renewal:** a Gmail watch expires after about a week, and with no polling, push notifications then stop. The scaffold has `src/cron` and `api/cron`, but the contract keeps renewal out of scope.
 - **Non-Gmail providers:** the scaffold has `src/providers/imap`, but the contract covers Gmail only.
-- **Generated types folder:** the exact folder the schema session uses for generated Supabase types is not yet decided. Migrations live in `supabase/migrations/`.
-
-## Row types
-
-Until the schema merges, `main` uses row types hand-written in `src/types` from CONTRACT.md section 8. The schema session regenerates the Supabase types, checks them against the hand-written ones, and reports any mismatch to the server logic session instead of editing `src/`.
 - **Local webhook testing:** Pub/Sub cannot reach `localhost`, so unit 4 needs a tunnel or a simulated push.
 - **Zod** (validation) is named in the contract but not yet installed.
+
+## Row types and generated types
+
+The schema session owns `supabase/migrations/` and the top-level `types/` folder, where `npm run db:types` writes `types/database.ts`. Until the schema merges, `main` uses row types hand-written in `src/types` from CONTRACT.md section 8. The schema session regenerates `types/database.ts`, checks it against the hand-written types, and reports any mismatch to the server logic session instead of editing `src/`.

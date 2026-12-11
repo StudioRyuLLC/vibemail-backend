@@ -247,7 +247,7 @@ The build units are in [build_sequence.md](build_sequence.md): provider interfac
 
 **Ownership:**
 - **Server logic session:** works on the `main` branch and owns the source and the API (`src/`, `api/`), including the repository code in `src/db`.
-- **Schema session:** works on the `schema` branch and owns the migrations and types folders. It never writes to `src/db`.
+- **Schema session:** works on the `schema` branch and owns the migrations and types folders: `supabase/migrations/` and the top-level `types/` folder (generated into `types/database.ts` by `npm run db:types`). It never writes to `src/db`.
 
 **Gate:** the schema session cannot be merged until the server logic tests pass and `npm test` exits with code 0. The schema migration is not reviewed or merged until the server logic has shipped.
 
