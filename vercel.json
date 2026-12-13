@@ -1,6 +1,7 @@
 {
   "installCommand": "npm install",
   "buildCommand": "",
+  "outputDirectory": "public",
   "rewrites": [
     {
       "source": "/webhook/gmail",
