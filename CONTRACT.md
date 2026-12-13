@@ -79,6 +79,8 @@ type Message = {
 
 The four core endpoints are 4.1 to 4.4. Each is a Vercel API function entry point (build unit 6). Section 4.5 is the webhook receiver and 4.6 the watch renewal job; neither is one of the four, and each has its own entry point.
 
+**Begin login: `GET /api/v1/auth/google`** (`api/v1/auth/google/index.ts`). Exempt from bearer authentication. Answers `302` to Google's consent page with the state cookie set. Any other method gets `405` `METHOD_NOT_ALLOWED`; a missing or invalid server setting gets `500` `CONFIG_ERROR` (error envelope, the variable name is logged but not returned).
+
 ### 4.1 OAuth callback: `GET /api/v1/auth/google/callback`
 
 Exempt from bearer authentication. Browser navigation, not a fetch call, so results are redirects.
@@ -224,6 +226,7 @@ The project is complete when all of these are true:
 | `GMAIL_UPSTREAM_ERROR` | 502 | send, mark read |
 | `METHOD_NOT_ALLOWED` | 405 | every JSON endpoint, webhook and renewal job (wrong HTTP method; adds an `Allow` header) |
 | `INTERNAL_ERROR` | 500 | list, send, mark read, webhook |
+| `CONFIG_ERROR` | 500 | begin login |
 | `access_denied`, `invalid_state`, `token_exchange_failed` | redirect query | OAuth callback |
 | `204` success, `UNAUTHENTICATED` 401, `INTERNAL_ERROR` 500 | status plus envelope on errors | Pub/Sub webhook |
 | `200` success, `UNAUTHENTICATED` 401 | status plus envelope on errors | Watch renewal job |

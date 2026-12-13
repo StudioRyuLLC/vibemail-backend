@@ -29,8 +29,8 @@ jest.mock('../../src/providers/gmail/wire', () => ({
   getMessageHandlers: () => {
     const real: MessageRepository = mockState.live!.messages;
     return createMessageHandlers({
+      db: mockState.live!.db,
       messages: {
-        upsertMany: (u, m) => real.upsertMany(u, m),
         list: async (u, q) => {
           if (mockState.failList) throw new Error('database unavailable');
           return real.list(u, q);

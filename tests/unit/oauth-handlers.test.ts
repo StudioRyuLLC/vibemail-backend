@@ -15,7 +15,7 @@ function setup(
   const errors: Error[] = [];
   const handlers = createOAuthHandlers({
     auth: {
-      getAuthUrl: (state) => `https://accounts.google.com/auth?state=${state}`,
+      initiateOAuth: (state = 'generated') => ({ url: `https://accounts.google.com/auth?state=${state}`, state }),
       handleCallback: async (code) => {
         calls.push(code);
         return handleCallback(code);

@@ -3,8 +3,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseEnv } from 'node:util';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { createSupabaseMessageRepository, type MessageRepository } from '../../src/db/messages';
-import { createSupabaseUserRepository, type UserRepository } from '../../src/db/users';
+import { createDb, type Db } from '../../src/db';
+import type { MessageRepository } from '../../src/db/messages';
+import type { UserRepository } from '../../src/db/users';
 import type { UserRow } from '../../src/types/user';
 
 /**
@@ -25,6 +26,7 @@ export const TEST_PREFIX = 'vm-test-';
 
 export type Live = {
   client: SupabaseClient;
+  db: Db;
   users: UserRepository;
   messages: MessageRepository;
   /** Creates a tagged user and remembers it for cleanup. */
@@ -55,8 +57,8 @@ export async function connectLive(): Promise<Live> {
     }
   }
 
-  const users = createSupabaseUserRepository(client);
-  const messages = createSupabaseMessageRepository(client);
+  const db = createDb(client);
+  const { users, messages } = db;
   const created: string[] = [];
 
   const removeTagged = async () => {
@@ -71,6 +73,7 @@ export async function connectLive(): Promise<Live> {
 
   return {
     client,
+    db,
     users,
     messages,
     async createUser(overrides = {}) {

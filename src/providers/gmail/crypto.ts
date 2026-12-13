@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { ConfigError } from '../../types/config-error';
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_BYTES = 12;
@@ -8,11 +9,11 @@ const VERSION = 'v1';
 /** Parses ENCRYPTION_KEY: 32 random bytes, base64-encoded. */
 export function parseEncryptionKey(encoded: string | undefined): Buffer {
   if (!encoded) {
-    throw new Error('ENCRYPTION_KEY is not set');
+    throw new ConfigError('ENCRYPTION_KEY is not set');
   }
   const key = Buffer.from(encoded, 'base64');
   if (key.length !== KEY_BYTES) {
-    throw new Error(`ENCRYPTION_KEY must decode to ${KEY_BYTES} bytes (base64)`);
+    throw new ConfigError(`ENCRYPTION_KEY must decode to ${KEY_BYTES} bytes (base64)`);
   }
   return key;
 }

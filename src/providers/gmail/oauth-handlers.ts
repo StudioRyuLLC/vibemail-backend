@@ -1,4 +1,4 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 import {
   buildErrorRedirect,
   buildSuccessRedirect,
@@ -13,7 +13,7 @@ const STATE_COOKIE_PATH = '/api/v1/auth/google';
 const STATE_MAX_AGE_SECONDS = 10 * 60;
 
 export type OAuthHandlerDeps = {
-  auth: Pick<GmailAuth, 'getAuthUrl' | 'handleCallback'>;
+  auth: Pick<GmailAuth, 'initiateOAuth' | 'handleCallback'>;
   frontendUrl: string;
   /** Add the Secure cookie flag (true whenever the redirect URI is https). */
   secureCookie: boolean;
@@ -26,7 +26,6 @@ export type OAuthHandlerDeps = {
 };
 
 export function createOAuthHandlers(deps: OAuthHandlerDeps) {
-  const generateState = deps.generateState ?? (() => randomBytes(32).toString('base64url'));
   const onError = deps.onError ?? (() => undefined);
 
   const cookie = (value: string, maxAge: number): string =>
@@ -45,11 +44,11 @@ export function createOAuthHandlers(deps: OAuthHandlerDeps) {
   return {
     /** GET /api/v1/auth/google: stores a fresh state in a cookie and sends the user to Google. */
     async begin(): Promise<HandlerResult> {
-      const state = generateState();
+      const { url, state } = deps.auth.initiateOAuth(deps.generateState?.());
       return {
         status: 302,
         headers: {
-          Location: deps.auth.getAuthUrl(state),
+          Location: url,
           'Cache-Control': 'no-store',
           'Set-Cookie': cookie(state, STATE_MAX_AGE_SECONDS),
         },

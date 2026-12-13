@@ -257,7 +257,7 @@ describe('OAuth callback redirects (GET /api/v1/auth/google/callback, live users
         secureCookie: false,
         generateState: () => 'state-1',
         initialSync: (userId) =>
-          runInitialSync({ userId, session: asSession(session), users: live.users, messages: live.messages }),
+          runInitialSync({ userId, session: asSession(session), db: live.db }),
       }),
     };
   }

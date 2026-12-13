@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { google, type Auth } from 'googleapis';
 import type { UserRepository } from '../../db/users';
 import {
@@ -6,6 +7,7 @@ import {
   type MailProvider,
   type ProviderTokens,
 } from '../../types/provider';
+import { ConfigError } from '../../types/config-error';
 import type { EncryptedTokenFields, UserRow } from '../../types/user';
 import { decryptToken, encryptToken, parseEncryptionKey } from './crypto';
 import { isInvalidGrant, mapGoogleError } from './errors';
@@ -29,7 +31,7 @@ export type GmailAuthConfig = {
 export function loadGmailAuthConfig(env: NodeJS.ProcessEnv = process.env): GmailAuthConfig {
   const need = (name: string): string => {
     const value = env[name];
-    if (!value) throw new Error(`${name} is not set`);
+    if (!value) throw new ConfigError(`${name} is not set`);
     return value;
   };
   return {
@@ -84,6 +86,11 @@ export class GmailAuth implements Pick<MailProvider, 'getAuthUrl' | 'exchangeCod
       scope: [...GMAIL_SCOPES],
       state,
     });
+  }
+
+  /** Starts a login: a fresh random state and the consent URL that carries it. */
+  initiateOAuth(state: string = randomBytes(32).toString('base64url')): { url: string; state: string } {
+    return { url: this.getAuthUrl(state), state };
   }
 
   /** Exchanges an authorization code for tokens. Does not persist anything. */

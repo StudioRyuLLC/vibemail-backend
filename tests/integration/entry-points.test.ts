@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import jwt from 'jsonwebtoken';
 import request from 'supertest';
+import { createDbFromRepositories } from '../../src/db';
 import { createRenewWatchHandler } from '../../src/cron/renew-watch';
+import { ConfigError } from '../../src/types/config-error';
 import { issueJwt } from '../../src/middleware/jwt';
 import { createMessageHandlers } from '../../src/middleware/messages';
 import { createOAuthHandlers } from '../../src/providers/gmail/oauth-handlers';
@@ -20,11 +22,13 @@ const users = fakeUsers([makeUser()]);
 const session: Partial<Record<keyof MailProviderSession, jest.Mock>> = {};
 const listSpy = jest.fn();
 let sessionError: Error | undefined;
+let mockBeginError: Error | undefined;
 
 jest.mock('../../src/providers/gmail/wire', () => ({
   getMessageHandlers: () =>
     createMessageHandlers({
-      messages: { list: listSpy, upsertMany: stored.repo.upsertMany },
+      messages: { list: listSpy },
+      db: createDbFromRepositories(users.repo, stored.repo),
       sessionFor: async () => {
         if (sessionError) throw sessionError;
         return session as unknown as MailProviderSession;
@@ -34,7 +38,7 @@ jest.mock('../../src/providers/gmail/wire', () => ({
     createGmailWebhook({
       verificationToken: WEBHOOK_TOKEN,
       users: users.repo,
-      messages: stored.repo,
+      db: createDbFromRepositories(users.repo, stored.repo),
       sessionFor: async () => session as unknown as MailProviderSession,
     }),
   getRenewWatch: () =>
@@ -46,7 +50,10 @@ jest.mock('../../src/providers/gmail/wire', () => ({
   getOAuthHandlers: () =>
     createOAuthHandlers({
       auth: {
-        getAuthUrl: (state: string) => `https://accounts.google.com/o/oauth2/v2/auth?state=${state}`,
+        initiateOAuth: (state = 'generated') => {
+          if (mockBeginError) throw mockBeginError;
+          return { url: `https://accounts.google.com/o/oauth2/v2/auth?state=${state}`, state };
+        },
         handleCallback: async () => ({ id: 'user-1' }) as never,
       },
       frontendUrl: 'http://localhost:3001',
@@ -64,7 +71,7 @@ const entries = {
   read: () => serve(import('../../api/v1/messages/[id]/read')),
   webhook: () => serve(import('../../api/webhook/gmail')),
   cron: () => serve(import('../../api/cron/renew-watch')),
-  begin: () => serve(import('../../api/v1/auth/google')),
+  begin: () => serve(import('../../api/v1/auth/google/index')),
   callback: () => serve(import('../../api/v1/auth/google/callback')),
 };
 
@@ -77,6 +84,7 @@ const expectEnvelope = (res: request.Response, status: number, code: string) => 
 
 beforeEach(() => {
   sessionError = undefined;
+  mockBeginError = undefined;
   listSpy.mockReset().mockResolvedValue({ messages: [makeMessage('m1', '2026-01-01T00:00:00.000Z')], nextCursor: null });
   session.send = jest.fn().mockResolvedValue(makeMessage('sent1', '2026-01-02T00:00:00.000Z'));
   session.setRead = jest.fn().mockResolvedValue({ ...makeMessage('m1', '2026-01-01T00:00:00.000Z'), isRead: true });
@@ -275,5 +283,30 @@ describe('GET /api/cron/renew-watch', () => {
     const res = await (await entries.cron()).get('/api/cron/renew-watch').set('Authorization', `Bearer ${CRON_SECRET}`);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ renewed: 1, failed: 0 });
+  });
+});
+
+describe('GET /api/v1/auth/google errors', () => {
+  it('answers 500 CONFIG_ERROR in the envelope when initiating OAuth hits a configuration error', async () => {
+    mockBeginError = new ConfigError('GOOGLE_CLIENT_ID is not set');
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const res = await (await entries.begin()).get('/api/v1/auth/google');
+    expectEnvelope(res, 500, 'CONFIG_ERROR');
+    expect(res.body.error.message).not.toContain('GOOGLE_CLIENT_ID');
+    expect(res.headers.location).toBeUndefined();
+    log.mockRestore();
+  });
+
+  it('keeps INTERNAL_ERROR for any other failure', async () => {
+    mockBeginError = new Error('boom');
+    const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    expectEnvelope(await (await entries.begin()).get('/api/v1/auth/google'), 500, 'INTERNAL_ERROR');
+    log.mockRestore();
+  });
+
+  it('answers 405 METHOD_NOT_ALLOWED with Allow: GET for POST', async () => {
+    const res = await (await entries.begin()).post('/api/v1/auth/google');
+    expectEnvelope(res, 405, 'METHOD_NOT_ALLOWED');
+    expect(res.headers.allow).toBe('GET');
   });
 });

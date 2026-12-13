@@ -1,10 +1,9 @@
 import { z } from 'zod';
-import type { MessageRepository } from '../db/messages';
 import type { UserRepository } from '../db/users';
 import { errorResult } from '../middleware/errors';
 import type { HandlerRequest, HandlerResult } from '../middleware/http';
 import { secretsMatch } from '../middleware/secret';
-import { runInitialSync } from '../sync/initial-sync';
+import { applyChanges, runInitialSync, type SyncDb } from '../sync';
 import { ProviderError, type MailProviderSession } from '../types/provider';
 
 const pushBody = z.object({ message: z.object({ data: z.string().min(1) }) });
@@ -13,8 +12,8 @@ const notification = z.object({ emailAddress: z.string().min(1), historyId: z.st
 export type WebhookDeps = {
   /** GOOGLE_PUBSUB_VERIFICATION_TOKEN */
   verificationToken: string | undefined;
-  users: UserRepository;
-  messages: MessageRepository;
+  users: Pick<UserRepository, 'getByEmail'>;
+  db: SyncDb;
   sessionFor: (userId: string) => Promise<MailProviderSession>;
   /** Receives short reasons only. Never pass it the request URL, query or tokens. */
   onError?: (err: Error) => void;
@@ -53,7 +52,7 @@ export function createGmailWebhook(deps: WebhookDeps) {
 
       const session = await deps.sessionFor(user.id);
       const resync = () =>
-        runInitialSync({ userId: user.id, session, users: deps.users, messages: deps.messages });
+        runInitialSync({ userId: user.id, session, db: deps.db });
 
       if (!user.gmail_history_id) {
         await resync();
@@ -71,9 +70,7 @@ export function createGmailWebhook(deps: WebhookDeps) {
         throw err;
       }
 
-      await deps.messages.upsertMany(user.id, changes.upserted);
-      await deps.messages.deleteMany(user.id, changes.deletedIds);
-      await deps.users.setHistoryId(user.id, changes.newCursor);
+      await applyChanges(user.id, changes, deps.db);
       return ack();
     } catch (err) {
       if (err instanceof ProviderError && err.kind === 'reauth_required') {

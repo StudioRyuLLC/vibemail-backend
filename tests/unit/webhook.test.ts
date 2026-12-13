@@ -1,3 +1,4 @@
+import { createDbFromRepositories } from '../../src/db';
 import { createGmailWebhook } from '../../src/webhook/gmail-webhook';
 import { ProviderError, type MailProviderSession } from '../../src/types/provider';
 import { fakeMessages, fakeUsers, makeUser } from '../helpers/fakes';
@@ -22,7 +23,7 @@ function setup(opts: { user?: Partial<Parameters<typeof makeUser>[0]> | null; se
   const handle = createGmailWebhook({
     verificationToken: TOKEN,
     users: users.repo,
-    messages: messages.repo,
+    db: createDbFromRepositories(users.repo, messages.repo),
     sessionFor: async () => session as unknown as MailProviderSession,
     onError: (e) => errors.push(e),
   });

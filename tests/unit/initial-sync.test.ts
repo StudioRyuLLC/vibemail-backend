@@ -18,8 +18,10 @@ describe('initial sync', () => {
           return { messages: [makeMessage('m1', '2026-01-01T00:00:00.000Z')], nextCursor: null };
         },
       },
-      users: { async setHistoryId(id, history) { order.push(`history:${id}:${history}`); } },
-      messages: { async upsertMany(_id, msgs) { order.push('upsert'); stored.push(...msgs); } },
+      db: {
+        async updateHistoryId(id, history) { order.push(`history:${id}:${history}`); },
+        async upsertMessage(_id, msgs) { order.push('upsert'); stored.push(...(Array.isArray(msgs) ? msgs : [msgs])); },
+      },
     });
 
     expect(INITIAL_SYNC_LIMIT).toBe(50);

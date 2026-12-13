@@ -11,7 +11,8 @@ export type ApiErrorCode =
   | 'GMAIL_RATE_LIMITED'
   | 'GMAIL_UPSTREAM_ERROR'
   | 'METHOD_NOT_ALLOWED'
-  | 'INTERNAL_ERROR';
+  | 'INTERNAL_ERROR'
+  | 'CONFIG_ERROR';
 
 const STATUS: Record<ApiErrorCode, number> = {
   UNAUTHENTICATED: 401,
@@ -23,6 +24,7 @@ const STATUS: Record<ApiErrorCode, number> = {
   GMAIL_UPSTREAM_ERROR: 502,
   METHOD_NOT_ALLOWED: 405,
   INTERNAL_ERROR: 500,
+  CONFIG_ERROR: 500,
 };
 
 export type ErrorEnvelope = {

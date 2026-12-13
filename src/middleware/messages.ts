@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { InvalidCursorError, decodeCursor } from '../db/cursor';
+import type { Db } from '../db';
 import type { MessageRepository } from '../db/messages';
 import { markRead, sendMessage } from '../send/service';
 import type { MailProviderSession } from '../types/provider';
@@ -37,7 +38,9 @@ function invalid(error: z.ZodError): HandlerResult {
 }
 
 export type MessageHandlerDeps = {
-  messages: Pick<MessageRepository, 'list' | 'upsertMany'>;
+  /** Reads only. Every write goes through db. */
+  messages: Pick<MessageRepository, 'list'>;
+  db: Pick<Db, 'upsertMessage'>;
   sessionFor: (userId: string) => Promise<MailProviderSession>;
   jwtSecret?: string;
 };
@@ -84,7 +87,7 @@ export function createMessageHandlers(deps: MessageHandlerDeps) {
       const message = await sendMessage({
         userId,
         session: await deps.sessionFor(userId),
-        messages: deps.messages,
+        db: deps.db,
         input: {
           ...rest,
           ...(cc ? { cc } : {}),
@@ -103,7 +106,7 @@ export function createMessageHandlers(deps: MessageHandlerDeps) {
       const message = await markRead({
         userId,
         session: await deps.sessionFor(userId),
-        messages: deps.messages,
+        db: deps.db,
         id: id.data,
       });
       return ok(200, message);

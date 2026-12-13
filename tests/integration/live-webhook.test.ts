@@ -16,7 +16,7 @@ jest.mock('../../src/providers/gmail/wire', () => ({
     createGmailWebhook({
       verificationToken: TOKEN,
       users: mockState.live!.users,
-      messages: mockState.live!.messages,
+      db: mockState.live!.db,
       sessionFor: async () => asSession(mockState.session),
       onError: (e) => errors.push(e),
     }),

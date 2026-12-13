@@ -7,6 +7,7 @@ import { createMessageHandlers } from '../../middleware/messages';
 import { runInitialSync } from '../../sync/initial-sync';
 import { createGmailWebhook } from '../../webhook/gmail-webhook';
 import { GmailAuth, loadGmailAuthConfig } from './auth';
+import { ConfigError } from '../../types/config-error';
 import { createOAuthHandlers } from './oauth-handlers';
 import { createSessionFactory, type SessionFactory } from './provider';
 
@@ -25,7 +26,7 @@ let supabase: SupabaseClient | undefined;
 
 export function need(name: string): string {
   const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set`);
+  if (!value) throw new ConfigError(`${name} is not set`);
   return value;
 }
 

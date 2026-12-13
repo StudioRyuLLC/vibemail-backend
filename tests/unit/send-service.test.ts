@@ -1,5 +1,6 @@
 import { markRead, sendMessage } from '../../src/send/service';
-import { fakeMessages } from '../helpers/fakes';
+import { createDbFromRepositories } from '../../src/db';
+import { fakeMessages, fakeUsers } from '../helpers/fakes';
 import { makeMessage } from '../helpers/messages';
 
 describe('send layer', () => {
@@ -9,7 +10,7 @@ describe('send layer', () => {
     const send = jest.fn().mockResolvedValue(sent);
     const input = { to: ['b@x.com'], subject: 's', body: 'b', bodyFormat: 'text' as const };
 
-    const result = await sendMessage({ userId: 'u1', session: { send }, messages: stored.repo, input });
+    const result = await sendMessage({ userId: 'u1', session: { send }, db: createDbFromRepositories(fakeUsers([]).repo, stored.repo), input });
 
     expect(send).toHaveBeenCalledWith(input);
     expect(result).toBe(sent);
@@ -20,7 +21,7 @@ describe('send layer', () => {
     const stored = fakeMessages();
     const send = jest.fn().mockRejectedValue(new Error('rejected'));
     await expect(
-      sendMessage({ userId: 'u1', session: { send }, messages: stored.repo, input: { to: ['b@x.com'], subject: '', body: 'b', bodyFormat: 'text' } }),
+      sendMessage({ userId: 'u1', session: { send }, db: createDbFromRepositories(fakeUsers([]).repo, stored.repo), input: { to: ['b@x.com'], subject: '', body: 'b', bodyFormat: 'text' } }),
     ).rejects.toThrow('rejected');
     expect(stored.log.upserts).toEqual([]);
   });
@@ -30,7 +31,7 @@ describe('send layer', () => {
     const updated = { ...makeMessage('m1', '2026-01-01T00:00:00.000Z'), isRead: true };
     const setRead = jest.fn().mockResolvedValue(updated);
 
-    expect(await markRead({ userId: 'u1', session: { setRead }, messages: stored.repo, id: 'm1' })).toBe(updated);
+    expect(await markRead({ userId: 'u1', session: { setRead }, db: createDbFromRepositories(fakeUsers([]).repo, stored.repo), id: 'm1' })).toBe(updated);
     expect(setRead).toHaveBeenCalledWith('m1', true);
     expect(stored.log.upserts).toEqual([[updated]]);
   });
