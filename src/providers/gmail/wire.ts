@@ -102,6 +102,7 @@ export function getWebhook(): ReturnType<typeof createGmailWebhook> {
     db: s.db,
     sessionFor: s.sessionFor,
     onError: (err) => console.error('webhook:', err.message),
+    onInfo: (line) => console.log('webhook:', line),
   });
   return webhook;
 }

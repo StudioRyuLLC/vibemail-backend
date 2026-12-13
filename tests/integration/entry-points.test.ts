@@ -11,6 +11,7 @@ import { ProviderError, type MailProviderSession } from '../../src/types/provide
 import { createGmailWebhook } from '../../src/webhook/gmail-webhook';
 import { fakeMessages, fakeUsers, makeUser } from '../helpers/fakes';
 import { makeMessage } from '../helpers/messages';
+import { withVercelBody } from '../helpers/vercel-request';
 
 const SECRET = 'integration-secret-that-is-at-least-32-chars';
 const WEBHOOK_TOKEN = 'hook-token';
@@ -249,6 +250,42 @@ describe('POST /webhook/gmail (api/webhook/gmail)', () => {
   it('answers a processing failure with 500 and the envelope', async () => {
     (session.getChanges as jest.Mock).mockRejectedValue(new ProviderError('upstream', 'x'));
     expectEnvelope(await (await entries.webhook()).post(`/webhook/gmail?token=${WEBHOOK_TOKEN}`).send(body), 500, 'INTERNAL_ERROR');
+  });
+});
+
+describe('request bodies already read by the Vercel platform', () => {
+  const vercel = async (load: Promise<Entry>) => request(createServer(withVercelBody((await load).default)));
+  const webhook = () => vercel(import('../../api/webhook/gmail'));
+  const send = () => vercel(import('../../api/v1/messages/send'));
+  const push = (notification: string) => ({
+    message: { data: Buffer.from(notification).toString('base64url'), messageId: '1' },
+    subscription: 's',
+  });
+
+  it.each([
+    ['a string historyId', '{"emailAddress":"a@example.com","historyId":"120"}'],
+    ['a numeric historyId', '{"emailAddress":"a@example.com","historyId":120}'],
+  ])('webhook applies a notification with %s', async (_label, notification) => {
+    const res = await (await webhook()).post(`/webhook/gmail?token=${WEBHOOK_TOKEN}`).send(push(notification));
+    expect(res.status).toBe(204);
+    expect(session.getChanges).toHaveBeenCalledWith('100');
+  });
+
+  it('send still sends the message', async () => {
+    const res = await (await send()).post('/api/v1/messages/send').set('Authorization', bearer()).send(sendBody);
+    expect(res.status).toBe(201);
+    expect(session.send).toHaveBeenCalledWith(expect.objectContaining({ subject: 'Hi', body: 'Hello' }));
+  });
+
+  it('send answers invalid JSON with VALIDATION_FAILED', async () => {
+    const res = await (await send()).post('/api/v1/messages/send').set('Authorization', bearer()).set('Content-Type', 'application/json').send('{oops');
+    expectEnvelope(res, 400, 'VALIDATION_FAILED');
+  });
+
+  it('send rejects a body over 1 MB', async () => {
+    const res = await (await send()).post('/api/v1/messages/send').set('Authorization', bearer()).send({ ...sendBody, body: 'x'.repeat(1024 * 1024) });
+    expectEnvelope(res, 400, 'VALIDATION_FAILED');
+    expect(session.send).not.toHaveBeenCalled();
   });
 });
 

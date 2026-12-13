@@ -169,7 +169,7 @@ Called by Google Cloud Pub/Sub, not by the frontend. It uses no bearer token. It
 
 **Verification:** the Pub/Sub push subscription's endpoint URL carries a shared secret, `/webhook/gmail?token=<secret>`. The engine compares `token` to `GOOGLE_PUBSUB_VERIFICATION_TOKEN` in constant time. The token is never logged; request logs redact the query string.
 
-**Request body (Pub/Sub push):** `{ message: { data: string, messageId: string, publishTime: string }, subscription: string }`. `data` is base64url of `{ "emailAddress": string, "historyId": string }`. The `historyId` in the notification is the new ID to store after the delta is applied.
+**Request body (Pub/Sub push):** `{ message: { data: string, messageId: string, publishTime: string }, subscription: string }`. `data` is base64url of `{ "emailAddress": string, "historyId": string | number }`; a numeric `historyId` is accepted as a whole number and read without loss of precision. The engine only validates this value: the ID it stores comes from `history.list` (below). An undecodable notification is logged by failure category only, never with its content.
 
 **Behaviour:** find the user by `emailAddress`. Call `users.history.list` with `startHistoryId` set to the user's stored `gmail_history_id`. For each history record, fetch and upsert added messages, apply label changes (so read state stays correct), and delete rows for removed messages. Then store the `historyId` returned by the last `history.list` page. Recovery: if Gmail reports the start history ID as too old (404), or the user has no stored `gmail_history_id` (the initial sync failed), re-run the initial sync.
 

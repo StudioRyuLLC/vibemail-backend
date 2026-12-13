@@ -14,6 +14,7 @@ function setup(opts: { user?: Partial<Parameters<typeof makeUser>[0]> | null; se
   const users = fakeUsers(opts.user === null ? [] : [makeUser(opts.user ?? {})]);
   const messages = fakeMessages();
   const errors: Error[] = [];
+  const info: string[] = [];
   const session = {
     getProfile: jest.fn().mockResolvedValue({ emailAddress: 'a@example.com', syncCursor: '900' }),
     listMessages: jest.fn().mockResolvedValue({ messages: [makeMessage('m9', '2026-01-01T00:00:00.000Z')], nextCursor: null }),
@@ -26,8 +27,9 @@ function setup(opts: { user?: Partial<Parameters<typeof makeUser>[0]> | null; se
     db: createDbFromRepositories(users.repo, messages.repo),
     sessionFor: async () => session as unknown as MailProviderSession,
     onError: (e) => errors.push(e),
+    onInfo: (line) => info.push(line),
   });
-  return { handle, users, messages, session, errors };
+  return { handle, users, messages, session, errors, info };
 }
 
 const call = (handle: ReturnType<typeof setup>['handle'], token: string | undefined, body: unknown) =>
@@ -100,5 +102,56 @@ describe('POST /webhook/gmail', () => {
     const t = setup({ session: { getChanges: jest.fn().mockRejectedValue(new Error('boom')) } });
     await call(t.handle, TOKEN, push('a@example.com', '120'));
     expect(JSON.stringify(t.errors.map((e) => e.message))).not.toContain(TOKEN);
+  });
+});
+
+describe('POST /webhook/gmail: numeric historyId', () => {
+  const raw = (json: string) => ({ message: { data: Buffer.from(json).toString('base64url'), messageId: '1' }, subscription: 's' });
+
+  it('applies a notification whose historyId is a number', async () => {
+    const t = setup();
+    const result = await call(t.handle, TOKEN, raw('{"emailAddress":"a@example.com","historyId":9876543210}'));
+    expect(result.status).toBe(204);
+    expect(t.session.getChanges).toHaveBeenCalledWith('100');
+    expect(t.errors).toEqual([]);
+    expect(t.info).toEqual(['decoded notification historyIdType=number bodySource=unknown']);
+  });
+
+  it('reports a string historyId as such', async () => {
+    const t = setup();
+    await call(t.handle, TOKEN, push('a@example.com', '120'));
+    expect(t.info).toEqual(['decoded notification historyIdType=string bodySource=unknown']);
+  });
+});
+
+describe('POST /webhook/gmail: diagnostic logging', () => {
+  const EMAIL = 'sentinel.person@example.com';
+  const data = (json: string) => Buffer.from(json).toString('base64url');
+  const envelope = (value: string) => ({ message: { data: value, messageId: '1' }, subscription: 's' });
+
+  it.each([
+    ['no body', undefined, 'reason=body_missing', 'historyIdType=unknown'],
+    ['a wrong envelope', { emailAddress: EMAIL, historyId: 1 }, 'reason=envelope_invalid', 'historyIdType=unknown'],
+    ['bad base64', envelope('!!!sentinel!!!'), 'reason=base64_invalid', 'historyIdType=unknown'],
+    ['bad JSON', envelope(data(`${EMAIL} is not json`)), 'reason=json_invalid', 'historyIdType=unknown'],
+    ['no historyId', envelope(data(`{"emailAddress":"${EMAIL}"}`)), 'reason=schema_invalid', 'historyIdType=missing fields=historyId'],
+    ['a decimal historyId', envelope(data(`{"emailAddress":"${EMAIL}","historyId":1.5}`)), 'reason=schema_invalid', 'historyIdType=number fields=historyId'],
+    ['a boolean historyId', envelope(data(`{"emailAddress":"${EMAIL}","historyId":true}`)), 'reason=schema_invalid', 'historyIdType=other fields=historyId'],
+  ])('categorises %s without logging any content', async (_label, body, reason, rest) => {
+    const t = setup();
+    const result = await t.handle({
+      query: { token: TOKEN },
+      cookies: {},
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      bodySource: 'platform',
+      body,
+    });
+    expect(result.status).toBe(204);
+    expect(t.errors.map((e) => e.message)).toEqual([
+      `undecodable notification ${reason} bodySource=platform contentType=json ${rest}`,
+    ]);
+    const logged = [...t.errors.map((e) => e.message), ...t.info].join(' ');
+    expect(logged).not.toContain('sentinel');
+    expect(logged).not.toContain(TOKEN);
   });
 });
