@@ -8,6 +8,12 @@ A TypeScript backend integrating Gmail with Supabase and serverless APIs. Develo
 
 The core backend is deployed and production-tested. At the December 13, 2026 verification milestone, all 338 automated tests passed, including live Supabase integration tests. Incoming mail synchronization, recovery of missed messages, message retrieval and outgoing delivery were verified in production. Frontend development is the next phase.
 
+## 🎬 Project Demonstration
+
+![VibeMail Backend](assets/sr_vibemail_backend_yt_thmb.png)
+
+Video demonstration coming soon!
+
 ## Technology stack
 
 | Technology | Responsibility |
